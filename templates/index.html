@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ groom_name }} & {{ bride_name }}’s Wedding ❤️</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
+</head>
+<body class="fade-in">
+  <div class="content-container max-w-lg w-full bg-overlay rounded-2xl shadow-lg p-6 mt-8 text-center">
+    <h1 class="text-3xl font-bold mb-2 text-pink-600">{{ groom_name }} & {{ bride_name }}’s Wedding</h1>
+    <p class="text-gray-700 mb-6">{{ wedding_date }} · {{ wedding_location }}</p>
+
+    <h2 class="text-xl font-semibold mb-4">Share Your Photos 📸</h2>
+
+    <!-- Upload Form -->
+    <form action="/" method="POST" enctype="multipart/form-data" class="mb-6">
+      <input type="hidden" name="token" value="{{ token }}">
+      <input type="file" name="photos" accept="image/*" required multiple
+             class="block w-full border p-2 rounded mb-2">
+
+      <!-- Preview container -->
+      <div id="preview" class="grid grid-cols-3 gap-2 mb-4"></div>
+
+      <button type="submit" class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 transition-all duration-150">
+        Upload
+      </button>
+    </form>
+
+    <!-- Gallery Link -->
+    <a href="/gallery?token={{ token }}" 
+       class="inline-block bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 transition-all duration-150">
+       View the Gallery →
+    </a>
+  </div>
+
+  <!-- Fullscreen Overlay -->
+  <div id="fullscreenOverlay" class="fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center hidden z-50">
+    <img id="fullscreenImg" src="" class="max-h-full max-w-full rounded">
+    <button onclick="closeFullscreen()" class="absolute top-4 right-4 text-white text-3xl font-bold">×</button>
+  </div>
+
+  <!-- Scripts -->
+  <script>
+    const input = document.querySelector('input[name="photos"]');
+    const preview = document.getElementById('preview');
+
+    // Multi-file preview
+    input.addEventListener('change', () => {
+      preview.innerHTML = '';  // clear previous previews
+      const files = Array.from(input.files);
+      preview.className = "grid grid-cols-3 gap-2 mb-4"; // grid layout for all previews
+
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const img = document.createElement('img');
+          img.src = e.target.result;
+          img.className = "w-full h-24 object-cover rounded cursor-pointer";
+          img.onclick = () => openFullscreen(e.target.result);
+          preview.appendChild(img);
+        };
+        reader.readAsDataURL(file);
+      });
+    });
+
+    // Fullscreen overlay
+    function openFullscreen(src) {
+      const overlay = document.getElementById('fullscreenOverlay');
+      const img = document.getElementById('fullscreenImg');
+      img.src = src;
+      overlay.classList.remove('hidden');
+    }
+
+    function closeFullscreen() {
+      document.getElementById('fullscreenOverlay').classList.add('hidden');
+    }
+
+    document.getElementById('fullscreenOverlay').addEventListener('click', function(e) {
+      if (e.target.id === 'fullscreenOverlay') closeFullscreen();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === "Escape") closeFullscreen();
+    });
+  </script>
+</body>
+</html>

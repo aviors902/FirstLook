@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-100 p-6">
+  <div class="max-w-3xl mx-auto bg-white rounded-2xl shadow-lg p-6">
+
+    <!-- Flash messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="mb-4">
+          {% for category, message in messages %}
+            <div class="p-2 mb-2 rounded {{ 'bg-green-200 text-green-800' if category=='success' else 'bg-red-200 text-red-800' }}">
+              {{ message }}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <div class="flex items-center justify-between mb-6">
+      <h1 class="text-2xl font-bold text-pink-600">Admin Dashboard</h1>
+      <a href="{% if config.token_required and token %}{{ url_for('index', _external=True) }}?token={{ token }}{% else %}{{ url_for('index', _external=True) }}{% endif %}"
+        class="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition">
+        Go to Homepage
+      </a>
+    </div>
+
+    <!-- Token Requirement Toggle -->
+    <form action="{{ url_for('update_settings') }}" method="POST" class="mb-6">
+      <div class="flex items-center mb-4">
+        <label class="flex items-center mr-4">
+          <input type="checkbox" name="token_required" class="mr-2"
+                {% if config.token_required %}checked{% endif %}>
+          Require token for access
+        </label>
+        <button type="submit" class="bg-gray-300 text-gray-800 px-3 py-1 rounded-lg hover:bg-gray-400 transition">
+          Update
+        </button>
+      </div>
+    </form>
+
+    <!-- Display Last Generated Token & Button -->
+    <div class="mb-4 p-2 bg-gray-100 rounded border flex items-center justify-between">
+      <div>
+        <strong>Current Token:</strong>
+        <span id="current-token" class="font-mono break-all">{{ token }}</span>
+      </div>
+      <div>
+        <button id="generate-token-btn"
+                class="inline-block bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 transition">
+          Generate New Token
+        </button>
+      </div>
+    </div>
+
+    <!-- Custom URL QR Code Generation -->
+    <form method="POST" id="custom-domain-form" class="mb-6">
+      <div class="flex gap-2 items-center">
+        <input 
+          type="text" 
+          name="custom_domain" 
+          id="custom-domain"
+          placeholder="Enter custom domain (e.g., http://wedding.com)"
+          class="flex-1 border p-2 rounded"
+          value="{{ config.get('domain', '') }}"
+        >
+        <button 
+          type="submit" 
+          id="generate-qr-btn"
+          class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 transition"
+        >
+          Generate QR Code
+        </button>
+      </div>
+    </form>
+
+    <!-- Display QR Code -->
+    <div id="qr-container" class="mt-6 mb-8 text-center" {% if not qr_img_data %}style="display:none;"{% endif %}>
+      <h2 class="text-lg font-semibold mb-2">Scan this QR Code</h2>
+      <img 
+        id="qr-img" 
+        src="{% if qr_img_data %}data:image/png;base64,{{ qr_img_data|b64encode }}{% endif %}" 
+        alt="QR Code" 
+        class="mx-auto mb-2 rounded shadow"
+      >
+      <a 
+        id="download-qr" 
+        href="{% if qr_img_data %}data:image/png;base64,{{ qr_img_data|b64encode }}{% endif %}" 
+        download="qr_code.png"
+        class="inline-block bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 transition"
+      >
+        Download QR Code
+      </a>
+    </div>
+
+    <!-- Logout -->
+    <div class="mt-6 text-center">
+      <a href="{{ url_for('admin_logout') }}" class="text-gray-600 hover:text-gray-900">Logout</a>
+    </div>
+  </div>
+
+  <script>
+    // Flash messages auto-hide
+    setTimeout(() => {
+      const flashMessages = document.querySelectorAll('[class*="bg-green-200"], [class*="bg-red-200"]');
+      flashMessages.forEach(msg => msg.style.display = 'none');
+    }, 3000);
+
+    // Save references
+    const input = document.getElementById('custom-domain');
+    const btn = document.getElementById('generate-qr-btn');
+    const qrImg = document.getElementById('qr-img');
+    const downloadLink = document.getElementById('download-qr');
+    const qrContainer = document.getElementById('qr-container');
+
+    let savedDomain = "{{ config.get('domain', '') }}"; // current domain
+
+    function updateButtonState() {
+      if (input.value.trim() === savedDomain) {
+        btn.disabled = true;
+        btn.classList.remove('bg-pink-500', 'text-white', 'hover:bg-pink-600');
+        btn.classList.add('bg-gray-400', 'text-gray-700', 'cursor-not-allowed');
+      } else {
+        btn.disabled = false;
+        btn.classList.remove('bg-gray-400', 'text-gray-700', 'cursor-not-allowed');
+        btn.classList.add('bg-pink-500', 'text-white', 'hover:bg-pink-600');
+      }
+    }
+
+    // Initial state
+    updateButtonState();
+
+    input.addEventListener('input', updateButtonState);
+
+    // Generate QR code via AJAX
+    document.getElementById('custom-domain-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const domain = input.value.trim();
+      const res = await fetch('{{ url_for("generate_qr") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `custom_domain=${encodeURIComponent(domain)}`
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        qrImg.src = `data:image/png;base64,${data.qr}`;
+        downloadLink.href = qrImg.src;
+        qrContainer.style.display = 'block';
+        savedDomain = domain;  // update savedDomain
+        updateButtonState();   // disable button if unchanged
+      } else {
+        alert('Failed to generate QR code.');
+      }
+    });
+
+    // Generate token via AJAX
+    document.getElementById('generate-token-btn').addEventListener('click', async () => {
+      const res = await fetch('{{ url_for("generate_token") }}', { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        document.getElementById('current-token').textContent = data.token;
+        qrImg.src = `data:image/png;base64,${data.qr}`;
+        downloadLink.href = qrImg.src;
+        qrContainer.style.display = 'block';
+        savedDomain = input.value.trim(); // keep current domain
+        updateButtonState();
+      } else {
+        alert('Failed to generate token.');
+      }
+    });
+  </script>
+</body>
+</html>

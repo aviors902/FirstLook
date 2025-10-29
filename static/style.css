@@ -1,0 +1,56 @@
+/* style.css */
+
+/* Background setup */
+body {
+  background-image: url("/static/wallpaper.png");
+  background-size: cover;        /* Fill screen */
+  background-position: center;   /* Center image */
+  background-attachment: fixed;  /* Parallax-style effect on desktop */
+  background-repeat: no-repeat;
+  font-family: 'Inter', sans-serif;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 1rem;
+}
+
+/* Slight overlay for readability */
+.bg-overlay {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(5px);
+}
+
+/* Mobile optimization */
+@media (max-width: 640px) {
+  body {
+    background-attachment: scroll; /* prevents lag on phones */
+  }
+
+  .content-container {
+    width: 100%;
+    margin: 0 1rem;
+    padding: 1rem;
+  }
+
+  h1 {
+    font-size: 1.8rem;
+  }
+
+  p {
+    font-size: 0.9rem;
+  }
+}
+
+/* Existing fade/hover styles */
+.fade-in {
+  animation: fadeIn 0.8s ease-in-out;
+}
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+button:hover, a:hover {
+  transform: scale(1.03);
+  transition: transform 0.15s ease-in-out;
+}

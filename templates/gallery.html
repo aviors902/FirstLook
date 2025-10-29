@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ groom_name }} & {{ bride_name }}’s Gallery 💕</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
+</head>
+<body class="bg-gray-50 text-center p-6 fade-in" style="background-image: url('/static/wallpaper.png'); background-size: cover; background-position: center; background-attachment: fixed;">
+
+  <div class="bg-overlay max-w-6xl mx-auto rounded-2xl p-4">
+    <h1 class="text-3xl font-bold text-pink-600 mb-6">{{ groom_name }} & {{ bride_name }}’s Gallery</h1>
+
+    <!-- Back to Home -->
+    <a href="/?token={{ request.args.get('token', '') }}" 
+       class="inline-block bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 transition-all duration-150 mb-6">
+       ← Back to Home
+    </a>
+
+    <!-- Gallery Grid -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+      {% for photo in photos %}
+        <div class="overflow-hidden rounded-lg shadow">
+          <img src="/uploads/{{ photo }}" 
+               class="w-full h-64 object-cover hover:scale-105 transform transition duration-200 cursor-pointer"
+               onclick="openFullscreen(this.src)">
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Fullscreen Overlay -->
+  <div id="fullscreenOverlay" class="fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center hidden z-50">
+    <img id="fullscreenImg" src="" class="max-h-full max-w-full rounded">
+    <button onclick="closeFullscreen()" class="absolute top-4 right-4 text-white text-3xl font-bold">×</button>
+  </div>
+
+  <script>
+    function openFullscreen(src) {
+        const overlay = document.getElementById('fullscreenOverlay');
+        const img = document.getElementById('fullscreenImg');
+        img.src = src;  // use full original image
+        overlay.classList.remove('hidden');
+    }
+
+    function closeFullscreen() {
+        document.getElementById('fullscreenOverlay').classList.add('hidden');
+    }
+
+    // Close when clicking outside the image
+    document.getElementById('fullscreenOverlay').addEventListener('click', function(e) {
+        if (e.target.id === 'fullscreenOverlay') closeFullscreen();
+    });
+
+    // Close with Escape key
+    document.addEventListener('keydown', (e) => {
+      if (e.key === "Escape") closeFullscreen();
+    });
+  </script>
+</body>
+</html>
