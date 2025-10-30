@@ -9,4 +9,4 @@ services:
       GROOM_NAME: "GROOM_NAME"
       BRIDE_NAME: "BRIDE_NAME"
     volumes:
-      - C:/Users/mguis/Downloads/test:/app/uploads
+      - /path/to/photos/directory:/app/uploads
