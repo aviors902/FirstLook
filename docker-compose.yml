@@ -6,7 +6,7 @@ services:
     container_name: wedding-gallery
     image: wedding-gallery
     ports:
-      - "5000:5000"
+      - "8000:8000"
     environment:
       GROOM_NAME: "GROOM_NAME"
       BRIDE_NAME: "BRIDE_NAME"

@@ -9,6 +9,7 @@ import json
 import qrcode
 from io import BytesIO
 import base64
+import hypercorn
 
 app = Flask(__name__)
 app.jinja_env.filters['b64encode'] = lambda data: base64.b64encode(data).decode()
@@ -309,5 +310,9 @@ def admin_logout():
     flash('You have been logged out.', 'info')
     return redirect(url_for('admin_login'))
 
+# --- Run the app ---
+# Note: For production, use Hypercorn or another WSGI/ASGI server.
+# The following block is kept only for local testing convenience, 
+
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=False)
+    import sys

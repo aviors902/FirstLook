@@ -2,6 +2,7 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
+# Install system dependencies
 RUN apt-get update && apt-get install -y build-essential libffi-dev && rm -rf /var/lib/apt/lists/*
 
 # Copy dependencies and install
@@ -19,8 +20,9 @@ ENV FLASK_ENV="production"
 # Ensure uploads folder exists
 RUN mkdir -p uploads
 
-# Expose Flask port
-EXPOSE 5000
+# Expose port 8000 (Hypercorn)
+EXPOSE 8000
 
-# Run Flask directly
-CMD ["python", "app.py"]
+# Run Hypercorn with configuration
+CMD ["hypercorn", "-c", "hypercorn_config.py", "app:app"]
+
