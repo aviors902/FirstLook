@@ -1,0 +1,15 @@
+# Ignore Python virtual environment
+.venv/
+
+# Ignore environment files
+*.env
+
+# Ignore JSON files
+*.json
+
+# (Optional) Common Python-related ignores
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/

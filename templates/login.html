@@ -17,10 +17,24 @@
       {% endif %}
     {% endwith %}
 
-    <form method="POST" class="space-y-4">
-      <input type="password" name="password" placeholder="Enter Access Code" required class="w-full border p-2 rounded">
-      <button type="submit" class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 transition">Login</button>
+    <form method="POST" class="space-y-4" id="guest-login-form">
+      <!-- Name must match the Flask form processing -->
+      <input type="password" name="access_password" placeholder="Enter Access Code" required
+             class="w-full border p-2 rounded">
+
+      <button type="submit" class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 transition">
+        Login
+      </button>
     </form>
   </div>
+
+  <script>
+    // Optional: you can handle redirect via JavaScript if needed
+    const form = document.getElementById('guest-login-form');
+    form.addEventListener('submit', async (e) => {
+      // This just prevents default behavior if you want to handle via JS
+      // For now, Flask handles redirect automatically, so this can be empty
+    });
+  </script>
 </body>
 </html>
