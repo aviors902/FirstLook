@@ -100,7 +100,6 @@
         const res = await axios.post('{{ url_for("admin_generate_qr") }}', formData);
         if(res.data && res.data.qr) {
           qrContainer.innerHTML =
-            `<strong>URL:</strong> <a href="${res.data.url}" target="_blank">${res.data.url}</a><br>` +
             `<img src="data:image/png;base64,${res.data.qr}" class="w-64 h-64 mt-2"><br>` +
             `<a href="data:image/png;base64,${res.data.qr}" download="qr_code.png"
               class="inline-block bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 mt-2">Download QR</a>`;

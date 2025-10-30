@@ -1,5 +1,3 @@
-version: '3.9'
-
 services:
   web:
     build: .
@@ -11,4 +9,4 @@ services:
       GROOM_NAME: "GROOM_NAME"
       BRIDE_NAME: "BRIDE_NAME"
     volumes:
-      - <path/to/target/directory>:/app/uploads
+      - C:/Users/mguis/Downloads/test:/app/uploads
