@@ -5,6 +5,7 @@ WORKDIR /app
 # Install system dependencies
 RUN apt-get update && apt-get install -y build-essential libffi-dev && rm -rf /var/lib/apt/lists/*
 
+
 # Copy dependencies and install
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
@@ -23,6 +24,5 @@ RUN mkdir -p uploads
 # Expose port 8000 (Hypercorn)
 EXPOSE 8000
 
-# Run Hypercorn with configuration
-CMD ["hypercorn", "-c", "hypercorn_config.py", "app:app"]
-
+# Run Hypercorn in production
+CMD ["hypercorn", "app:app", "--bind", "0.0.0.0:8000", "--workers", "4"]

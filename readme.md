@@ -35,10 +35,9 @@ docker-compose up -d
 
 2. You will be prompted to change the password on your first login
 
-3. When redirected to the administrator panel, click *Generate a new token*
+3. When redirected to the administrator panel, enter a custom access password and click ***Update Password***
 
-4. Refresh the page for the new token to be applied
-
+4. Navigate to the homepage (http://WEBSERVER_IP:PORT/) and login using the newly set password
 
 
 

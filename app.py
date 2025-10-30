@@ -9,7 +9,6 @@ import json
 import qrcode
 from io import BytesIO
 import base64
-import hypercorn
 
 app = Flask(__name__)
 app.jinja_env.filters['b64encode'] = lambda data: base64.b64encode(data).decode()
