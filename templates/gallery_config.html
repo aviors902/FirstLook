@@ -7,7 +7,8 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-    <div id="alert-banner" class="alert-banner" style="
+    <!-- Banner -->
+    <div id="alert-banner" style="
         display: none;
         position: fixed;
         top: 0;
@@ -23,53 +24,42 @@
         "></div>
 
     <div class="bg-overlay content-container fade-in">
-    <h1>Gallery Configuration</h1>
+        <h1>Gallery Configuration</h1>
 
-    <!-- =====================
-        User Password Section
-        ===================== -->
-    <form id="update-password-form" class="password-form">
-    <input type="password" id="new_user_password" name="new_user_password" placeholder="New User Access Password" required>
-    <button type="submit">Update User Password</button>
-    </form>
-    <div id="password-message" style="margin-top: 0.5rem; color: green; display: none;"></div>
+        <!-- Update User Password -->
+        <form id="update-password-form" class="password-form">
+            <input type="password" id="new_user_password" name="new_user_password" placeholder="New User Access Password" required>
+            <button type="submit">Update User Password</button>
+        </form>
+        <div id="password-message" style="margin-top: 0.5rem; color: green; display: none;"></div>
 
-    <hr class="section-divider">
+        <hr class="section-divider">
 
-    <!-- =====================
-        Custom Domain + QR Section
-        ===================== -->
-    <div class="password-form" style="text-align: center; margin-top: 1rem;">
-        <input type="text" id="custom-domain" placeholder="Enter custom domain" value="{{ host }}">
-        <button type="button" id="generate-qr-btn">Generate QR Code</button>
-        <div style="margin-top: 1rem;">
-            <img id="qr-code" src="" alt="QR Code" class="qr-code" style="display: none;">
-            <br>
-            <button id="download-qr-btn" type="button" style="display: none; margin-top: 0.5rem;">Download QR Code</button>
+        <!-- QR Code Section -->
+        <div class="password-form" style="text-align: center; margin-top: 1rem;">
+            <input type="text" id="custom-domain" placeholder="Enter custom domain" value="{{ host }}">
+            <button type="button" id="generate-qr-btn">Generate QR Code</button>
+            <div style="margin-top: 1rem;">
+                <img id="qr-code" src="" alt="QR Code" class="qr-code" style="display: none;">
+                <br>
+                <button id="download-qr-btn" type="button" style="display: none; margin-top: 0.5rem;">Download QR Code</button>
+            </div>
+        </div>
+
+        <hr class="section-divider">
+
+        <!-- Session Token Section -->
+        <div class="password-form token-section">
+            <label for="current-token" style="margin-right: 0.5rem;">Current Token:</label>
+            <input type="text" id="current-token" value="{{ current_token }}" readonly>
+            <button id="generate-token-btn" type="button">Generate New Session Token</button>
+        </div>
+
+        <div class="nav-links">
+            <a href="/">Home</a>
+            <a href="/gallery">View Gallery</a>
         </div>
     </div>
-
-
-    <hr class="section-divider">
-
-    <!-- =====================
-        Token Section
-        ===================== -->
-    <div class="password-form token-section">
-        <label for="current-token" style="margin-right: 0.5rem;">Current Token:</label>
-        <input type="text" id="current-token" value="{{ current_token }}" readonly>
-        <button id="generate-token-btn" type="button">Generate New Session Token</button>
-    </div>
-
-    <!-- =====================
-        Navigation Links
-        ===================== -->
-    <div class="nav-links">
-        <a href="/">Home</a>
-        <a href="/gallery">View Gallery</a>
-    </div>
-    </div>
-
 
     <script>
         const qrBtn = document.getElementById("generate-qr-btn");
@@ -79,26 +69,23 @@
         const generateTokenBtn = document.getElementById("generate-token-btn");
         const currentTokenElem = document.getElementById("current-token");
 
-        // Store server-provided values
-        let savedHost = "{{ host }}";
-        const preloadedQR = "{{ qr_image }}";
+        // Use safe JSON injection for server values
+        let savedHost = {{ host|tojson }};
+        const preloadedQR = {{ qr_image|tojson }};
 
         // Auto-display existing QR + disable button if matching
         window.addEventListener("DOMContentLoaded", () => {
-            if (savedHost) {
-                qrInput.value = savedHost;
-            }
+            if (savedHost) qrInput.value = savedHost;
+
             if (preloadedQR && preloadedQR.startsWith("data:image")) {
                 qrImg.src = preloadedQR;
                 qrImg.style.display = "block";
                 downloadBtn.style.display = "inline-block";
             }
 
-            // Disable button if current text matches saved host
             toggleGenerateButton();
         });
 
-        // Enable/disable "Generate QR" based on text change
         qrInput.addEventListener("input", toggleGenerateButton);
 
         function toggleGenerateButton() {
@@ -113,7 +100,7 @@
             }
         }
 
-        // Generate QR code server-side
+        // Generate QR
         qrBtn.addEventListener("click", async () => {
             const domain = qrInput.value.trim();
             if (!domain) return showBanner("Please enter a domain name");
@@ -130,7 +117,6 @@
                     qrImg.src = data.qr_image;
                     qrImg.style.display = "block";
                     downloadBtn.style.display = "inline-block";
-                    // Update savedHost dynamically
                     savedHost = domain;
                     toggleGenerateButton();
                 } else {
@@ -142,7 +128,7 @@
             }
         });
 
-        // Download QR code without navigating
+        // Download QR code
         downloadBtn.addEventListener("click", () => {
             const link = document.createElement("a");
             link.href = qrImg.src;
@@ -160,10 +146,11 @@
                     const data = await response.json();
                     currentTokenElem.value = data.new_token;
                 } else {
-                    console.error("Failed to generate new token.");
+                    showBanner("Failed to generate new token.");
                 }
             } catch (err) {
                 console.error("Error:", err);
+                showBanner("Error generating new token.");
             }
         });
 
@@ -173,19 +160,28 @@
             e.preventDefault();
             const passwordInput = document.getElementById("new_user_password").value;
 
-            const response = await fetch("/update_user_password", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ new_user_password: passwordInput })
-            });
+            try {
+                const response = await fetch("/update_user_password", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ new_user_password: passwordInput })
+                });
 
-            const data = await response.json();
-            const passwordMessage = document.getElementById("password-message");
-            passwordMessage.textContent = data.message;
-            passwordMessage.style.color = "green";
-            passwordMessage.style.display = "block";
+                const data = await response.json();
+
+                if (response.ok) {
+                    showBanner(data.message, "green");
+                    document.getElementById("new_user_password").value = "";
+                } else {
+                    showBanner(data.error || "Failed to update password");
+                }
+            } catch (err) {
+                console.error("Password update failed:", err);
+                showBanner("Error updating password");
+            }
         });
 
+        // Banner helper
         function showBanner(message, color = "#f44336") {
             const banner = document.getElementById("alert-banner");
             banner.textContent = message;
@@ -193,7 +189,6 @@
             banner.style.display = "block";
             banner.style.opacity = "1";
 
-            // Hide banner automatically after 3 seconds
             setTimeout(() => {
                 banner.style.opacity = "0";
                 setTimeout(() => (banner.style.display = "none"), 500);

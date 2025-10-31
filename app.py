@@ -138,7 +138,11 @@ def homepage():
     # Validate token before showing home page
     if not validate_token():  # if it returned a redirect
         return redirect("/login")
-    return render_template("index.html", bride=BRIDE, groom=GROOM)
+    # Get optional banner message from query parameter
+    message = request.args.get("message", "")
+    
+    return render_template("index.html", bride=BRIDE, groom=GROOM, message=message)
+
 
 def admin_required(func):
     @wraps(func)
@@ -217,10 +221,10 @@ def gallery():
 @app.route("/upload", methods=["POST"])
 @token_required
 def upload_image():
-    files = request.files.getlist("file")  # matches name="file"
+    files = request.files.getlist("file")
 
     if not files or all(f.filename == "" for f in files):
-        return "No file selected", 400
+        return redirect("/?message=❌ No images attached")  # <-- redirect with banner
 
     os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
@@ -228,8 +232,8 @@ def upload_image():
         if file and allowed_file(file.filename):
             filename = secure_filename(file.filename)
             file.save(os.path.join(UPLOAD_FOLDER, filename))
-
     return redirect("/gallery")
+
 
 
 

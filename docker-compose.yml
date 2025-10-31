@@ -5,8 +5,8 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - BRIDE=Bitt
-      - GROOM=Michael
+      - BRIDE=Madeleine
+      - GROOM=Alexander
     volumes:
       - ./uploads:/app/uploads
     restart: unless-stopped

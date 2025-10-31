@@ -23,6 +23,24 @@
   </style>
 </head>
 <body>
+  {% if message %}
+  <div id="admin-alert-banner" style="
+      display: block;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      background-color: #f44336;
+      color: white;
+      text-align: center;
+      padding: 0.75rem;
+      font-weight: bold;
+      z-index: 1000;
+  ">
+      {{ message }}
+  </div>
+  {% endif %}
+
   <div class="bg-overlay content-container fade-in">
     <h1 class="fancy">{{ bride }} & {{ groom }}'s Wedding</h1>
     <p>Select one or more images to upload to the gallery.</p>
@@ -45,10 +63,22 @@
     const fileInput = document.getElementById('file-input');
     const previewContainer = document.getElementById('preview-container');
 
+    // Restore previews from localStorage
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedFiles = JSON.parse(localStorage.getItem('selectedFiles') || '[]');
+      savedFiles.forEach(dataURL => {
+        const img = document.createElement('img');
+        img.src = dataURL;
+        previewContainer.appendChild(img);
+      });
+    });
+
     fileInput.addEventListener('change', function() {
       previewContainer.innerHTML = ''; // clear previous previews
 
       const files = Array.from(this.files);
+      const fileDataURLs = [];
+
       files.forEach(file => {
         if (!file.type.startsWith('image/')) return;
 
@@ -57,9 +87,20 @@
           const img = document.createElement('img');
           img.src = e.target.result;
           previewContainer.appendChild(img);
+
+          // Save DataURL to array
+          fileDataURLs.push(e.target.result);
+
+          // Store selected files in localStorage
+          localStorage.setItem('selectedFiles', JSON.stringify(fileDataURLs));
         }
         reader.readAsDataURL(file);
       });
+    });
+
+    // Clear localStorage on successful form submission
+    document.getElementById('upload-form').addEventListener('submit', () => {
+      localStorage.removeItem('selectedFiles');
     });
   </script>
 </body>

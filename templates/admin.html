@@ -7,31 +7,34 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+
   {% if message %}
-    <div id="admin-alert-banner" style="
-        display: block;
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        background-color: #f44336;
-        color: white;
-        text-align: center;
-        padding: 0.75rem;
-        font-weight: bold;
-        z-index: 1000;
-    ">
-        {{ message }}
-    </div>
-    <script>
-    window.addEventListener("DOMContentLoaded", () => {
-        const banner = document.getElementById("admin-alert-banner");
-        if (banner) {
-            setTimeout(() => banner.style.display = "none", 3000);
-        }
-    });
-    </script>
+  <div id="admin-alert-banner" style="
+      display: block;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      background-color: #f44336;
+      color: white;
+      text-align: center;
+      padding: 0.75rem;
+      font-weight: bold;
+      z-index: 1000;
+  ">
+      {{ message }}
+  </div>
+
+  <script>
+  window.addEventListener("DOMContentLoaded", () => {
+      const banner = document.getElementById("admin-alert-banner");
+      if (banner) {
+          setTimeout(() => banner.style.display = "none", 3000);
+      }
+  });
+  </script>
   {% endif %}
+
   <div class="bg-overlay content-container fade-in">
     <h1>Administrator Login</h1>
     <p>Enter the admin password to access the dashboard.</p>
