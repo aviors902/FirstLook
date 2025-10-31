@@ -1,6 +1,10 @@
-Flask>=2.3.0
-Werkzeug>=2.3.0
-qrcode>=7.4
-hypercorn==0.17.2
+Flask
+Werkzeug
+itsdangerous
+Jinja2
+click
+MarkupSafe
 Pillow
+pillow-heif
+hypercorn
 qrcode

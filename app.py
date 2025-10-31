@@ -1,354 +1,455 @@
-from flask import Flask, render_template, request, redirect, url_for, send_from_directory, session, flash, jsonify
-import os
-from datetime import datetime
+from flask import Flask, request, redirect, render_template, make_response, send_from_directory, jsonify
+from functools import wraps
 from werkzeug.utils import secure_filename
-from werkzeug.security import generate_password_hash, check_password_hash
-from werkzeug.middleware.proxy_fix import ProxyFix
-import secrets
+from datetime import datetime, timedelta
+import os
 import json
-import qrcode
-from io import BytesIO
+import hashlib
+import secrets
+import string
+import uuid
 import base64
+import qrcode
+import io
 
 app = Flask(__name__)
-app.jinja_env.filters['b64encode'] = lambda data: base64.b64encode(data).decode()
-app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
-# --- Configuration ---
-ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'heic'}
-app.config['UPLOAD_FOLDER'] = 'uploads'
-app.config['MAX_CONTENT_LENGTH'] = 14 * 1024 * 1024  # 14MB
+VALID_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", "heic", "svg")
+UPLOAD_FOLDER = os.path.join(app.root_path, "uploads")
+BRIDE = os.environ.get("BRIDE", "Madeleine")
+GROOM = os.environ.get("GROOM", "Alexander")
 
-TOKENS_FILE = 'tokens.json'
-ADMIN_FILE = 'admin.json'
+# Auth Functions
+def hash_password(password: str) -> str:
+    """Hash a password using SHA-256 and return the hex digest."""
+    return hashlib.sha256(password.encode()).hexdigest()
 
-groom_name = os.environ.get('GROOM_NAME', 'Default Groom')
-bride_name = os.environ.get('BRIDE_NAME', 'Default Bride')
+def ensure_admin_file():
+    filename = "admin.json"
 
-ADMIN_FILE = "admin.json"
-ADMIN_USERNAME = 'admin'
-ADMIN_PASSWORD = 'password'  # default, can be changed
+    if not os.path.exists(filename):
+        # Default admin password
+        admin_password_hashed = hash_password("password")
 
-# Ensure upload folder exists
-os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+        # Generate a random 64-character user password
+        user_password_raw = ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(64))
+        user_password_hashed = hash_password(user_password_raw)
 
-# --- Helpers ---
-def allowed_file(filename):
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+        # Default custom host
+        custom_host = "localhost"
 
-def is_logged_in():
-    return session.get('logged_in', False)
-
-def load_tokens():
-    if not os.path.exists(TOKENS_FILE):
+        # Create JSON content
         data = {
-            "token_required": True,
-            "token": None,
-            "domain": "",
-            "access_password_hash": generate_password_hash("guest")
+            "admin_password": admin_password_hashed,
+            "default_admin_password": True,
+            "user_password": user_password_hashed,
+            "custom_host": custom_host
+            
         }
+
+        # Write to admin.json
+        with open(filename, "w") as f:
+            json.dump(data, f, indent=4)
+
+        print(f"{filename} created with default credentials.")
+        print(f"Random user password (plain): {user_password_raw}")  # Keep this for reference
     else:
-        try:
-            with open(TOKENS_FILE, 'r') as f:
-                content = f.read().strip()
-                data = json.loads(content) if content else {}
-        except (json.JSONDecodeError, ValueError):
-            data = {
-                "token_required": True,
-                "token": None,
-                "domain": "",
-                "access_password_hash": generate_password_hash("guest")
-            }
-
-    # Ensure all keys exist
-    data.setdefault("token_required", True)
-    data.setdefault("token", None)
-    data.setdefault("domain", "")
-    data.setdefault("access_password_hash", generate_password_hash("guest"))
-
-    # Generate a token if missing
-    if not isinstance(data["token"], dict) or not data["token"].get("value"):
-        data["token"] = {"value": secrets.token_hex(16), "timestamp": datetime.now().isoformat()}
-
-    save_tokens(data)
-    return data
-
-
-
-def save_tokens(data):
-    with open(TOKENS_FILE, 'w') as f:
-        json.dump(data, f, indent=4)
-
-def save_admin(data):
-    with open(ADMIN_FILE, "w") as f:
-        json.dump(data, f, indent=2)
+        print(f"{filename} already exists.")
         
-def load_admin():
-    if os.path.exists(ADMIN_FILE):
-        try:
-            with open(ADMIN_FILE, "r") as f:
-                data = json.load(f)
-        except (json.JSONDecodeError, ValueError):
-            print("admin.json is invalid — regenerating defaults")
-            data = {}
+def ensure_token_file():
+    filename = "token.json"
+    
+    if not os.path.exists(filename):
+        # Generate a session token
+        session_token = str(uuid.uuid4())
+        
+        # Create the JSON content
+        data = {"session_token": session_token}
+        
+        # Write to token.json
+        with open(filename, "w") as f:
+            json.dump(data, f, indent=4)
+        
+        print(f"{filename} created with session token: {session_token}")
     else:
-        data = {}
+        print(f"{filename} already exists.")
 
-    # Only set defaults if missing
-    data.setdefault("username", "admin")
-    data.setdefault("password_hash", generate_password_hash("password"))
-    data.setdefault("require_password_reset", True)
-    data.setdefault("secret_key", secrets.token_hex(16))
-    data.setdefault("access_password_hash", generate_password_hash("guest"))
+ensure_token_file()
+ensure_admin_file()
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-    save_admin(data)
-    return data
+def validate_token():
+    """
+    Validates the user's session token.
+    If invalid or missing, redirects to login.html
+    """
+    # Load the stored token from token.json
+    token_file = "token.json"
+    if not os.path.exists(token_file):
+        return redirect("/login")  # token file doesn't exist
+    
+    with open(token_file, "r") as f:
+        data = json.load(f)
+    
+    stored_token = data.get("session_token")
+    
+    # Get token from user's cookie
+    user_token = request.cookies.get("session_token")
+    
+    if not user_token or user_token != stored_token:
+        return False  # invalid or missing token
+    
+    # Token is valid
+    return True
 
+def token_required(func):
+    """Decorator to protect routes that require a valid session token."""
+    @wraps(func)
+    def decorated_function(*args, **kwargs):
+        token_file_path = "token.json"
+        if not os.path.exists(token_file_path):
+            return redirect("/login")
+        
+        # Use a different variable name for the file
+        with open(token_file_path, "r") as file_obj:
+            data = json.load(file_obj)
+        stored_token = data.get("session_token")
 
-def save_admin(data):
-    with open(ADMIN_FILE, 'w') as f:
-        json.dump(data, f, indent=4)
+        # Get user's cookie token
+        user_token = request.cookies.get("session_token")
 
-admin_data = load_admin()
-app.secret_key = admin_data['secret_key']
+        if not user_token or user_token != stored_token:
+            return redirect("/login")
 
-# --- Routes ---
-@app.route('/', methods=['GET', 'POST'])
-def index():
-    data = load_tokens()
-    token_required = data.get("token_required", True)
+        # Call the original route function
+        return func(*args, **kwargs)
+    return decorated_function
 
-    # Ensure a token exists
-    if not data.get("token"):
-        new_token = secrets.token_hex(16)
-        data['token'] = {"value": new_token, "timestamp": datetime.now().isoformat()}
-        save_tokens(data)
-
-    current_token = data['token']['value']
-
-    # POST: handle uploads
-    if request.method == 'POST':
-        uploaded_files = request.files.getlist('photos')
-        for file in uploaded_files:
-            if file and allowed_file(file.filename):
-                filename = datetime.now().strftime("%Y%m%d_%H%M%S_") + secure_filename(file.filename)
-                file.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
-
-        # Make sure session token is set before redirecting
-        if token_required:
-            session['guest_token'] = current_token
-
-        return redirect('/gallery')
-
-    # GET: render homepage
-    session_token = session.get('guest_token')
-    header_token = request.headers.get('X-ACCESS-TOKEN')
-    token_to_check = session_token or header_token
-
-    if token_required and token_to_check != current_token:
-        return redirect('/login')
-
-    return render_template('index.html', groom_name=groom_name, bride_name=bride_name)
-
+def allowed_file(filename):
+    """Check if the uploaded file has an allowed extension."""
+    return '.' in filename and os.path.splitext(filename)[1].lower() in VALID_EXTENSIONS
 
 
-@app.route('/gallery')
-def gallery():
-    data = load_tokens()
-    token_required = data.get("token_required", True)
-    token_value = data.get("token", {}).get("value")
-    session_token = session.get('guest_token')
+# ----- Routes -----
 
-    if token_required and (not session_token or session_token != token_value):
-        return redirect(url_for('login'))
+@app.route("/")
+@token_required
+def homepage():
+    # Validate token before showing home page
+    if not validate_token():  # if it returned a redirect
+        return redirect("/login")
+    return render_template("index.html", bride=BRIDE, groom=GROOM)
 
-    photos = sorted(os.listdir(app.config['UPLOAD_FOLDER']), reverse=True)
-    return render_template('gallery.html', groom_name=groom_name, bride_name=bride_name, photos=photos)
+def admin_required(func):
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        cookie_logged_in = request.cookies.get("admin_logged_in")
+        cookie_token = request.cookies.get("admin_session_token")
 
-@app.route('/uploads/<filename>')
-def uploaded_file(filename):
-    return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
+        if not cookie_logged_in or cookie_logged_in != "true" or not cookie_token:
+            return redirect("/admin")
 
-# --- Guest Login ---
-@app.route('/login', methods=['GET', 'POST'])
+        # Verify server-side token and expiry
+        with open("admin.json", "r") as f:
+            admin_data = json.load(f)
+
+        session_token = admin_data.get("session_token")
+        session_expiry = admin_data.get("session_expiry")
+
+        if not session_token or session_token != cookie_token:
+            return redirect("/admin")
+
+        if not session_expiry or datetime.utcnow() > datetime.fromisoformat(session_expiry):
+            # Session expired
+            return redirect("/admin")
+
+        return func(*args, **kwargs)
+    return wrapper
+
+@app.route("/login")
 def login():
-    data = load_tokens()
-    access_password_hash = admin_data.get("access_password_hash")
+    return render_template("login.html")
 
-    if request.method == 'POST':
-        entered_password = request.form.get('access_password', '')  # matches HTML
-        if check_password_hash(access_password_hash, entered_password):
-            # Generate token if it doesn't exist
-            if not data.get("token"):
-                new_token = secrets.token_hex(16)
-                data['token'] = {"value": new_token, "timestamp": datetime.now().isoformat()}
-                save_tokens(data)
+@app.route("/validate_login", methods=["POST"])
+def validate_login():
+    password_input = request.form.get("password")
 
-            # Store token in session
-            session['guest_token'] = data['token']['value']
+    # Load admin.json
+    with open("admin.json", "r") as f:
+        admin_data = json.load(f)
 
-            # Redirect to "/" which now checks session token
-            return redirect('/')
+    stored_user_password_hashed = admin_data.get("user_password")
+    
+    # Hash the input password and compare
+    input_hashed = hash_password(password_input)
+    
+    if input_hashed == stored_user_password_hashed:
+        # Correct password -> return cookie with session token
+        with open("token.json", "r") as f:
+            token_data = json.load(f)
+        
+        session_token = token_data.get("session_token")
+        response = make_response(redirect("/"))
+        response.set_cookie("session_token", session_token)
+        return response
+    else:
+        # Incorrect password → stay on login page with styled banner
+        message = "❌ Invalid password"
+        return render_template("login.html", message=message)
 
+    
+@app.route("/gallery")
+@token_required
+def gallery():
+    upload_folder = os.path.join(app.root_path, "uploads")
+
+    # Ensure the uploads directory exists
+    if not os.path.exists(upload_folder):
+        os.makedirs(upload_folder)
+
+    # Get all image files (basic filter by extension)
+    images = [f for f in os.listdir(upload_folder) if f.lower().endswith(VALID_EXTENSIONS)]
+
+    return render_template("gallery.html", images=images, bride=BRIDE, groom=GROOM)
+
+
+
+@app.route("/upload", methods=["POST"])
+@token_required
+def upload_image():
+    files = request.files.getlist("file")  # matches name="file"
+
+    if not files or all(f.filename == "" for f in files):
+        return "No file selected", 400
+
+    os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+    for file in files:
+        if file and allowed_file(file.filename):
+            filename = secure_filename(file.filename)
+            file.save(os.path.join(UPLOAD_FOLDER, filename))
+
+    return redirect("/gallery")
+
+
+
+# Serve images from the uploads folder
+@app.route("/uploads/<filename>")
+def uploaded_file(filename):
+    return send_from_directory(os.path.join(app.root_path, "uploads"), filename)
+    
+    
+    
+# Admin Panel
+@app.route("/admin")
+def admin_page():
+    # Get optional banner message from query parameter
+    message = request.args.get("message", "")
+    return render_template("admin.html", message=message)
+
+
+
+@app.route("/validate_admin", methods=["POST"])
+def validate_admin():
+    admin_password_input = request.form.get("password")
+
+    with open("admin.json", "r") as f:
+        admin_data = json.load(f)
+
+    stored_admin_password_hashed = admin_data.get("admin_password")
+    input_hashed = hash_password(admin_password_input)
+
+    if input_hashed == stored_admin_password_hashed:
+        # Successful login logic (set cookie etc.)
+        session_token = str(uuid.uuid4())
+        admin_data["session_token"] = session_token
+        admin_data["session_expiry"] = (datetime.utcnow() + timedelta(minutes=20)).isoformat()
+
+        with open("admin.json", "w") as f:
+            json.dump(admin_data, f, indent=4)
+
+        # Determine redirect URL
+        if admin_data.get("default_admin_password", True):
+            redirect_url = "/update_admin_password?force_reset=true"
         else:
-            flash('Incorrect password.', 'error')
+            redirect_url = "/gallery_config"
 
-    return render_template('login.html')
+        # Create response with redirect and set cookies
+        response = make_response(redirect(redirect_url))
+        response.set_cookie("admin_logged_in", "true", max_age=20*60, httponly=True)
+        response.set_cookie("admin_session_token", session_token, max_age=20*60, httponly=True)
+
+        return response
+
+    # Invalid password → redirect back with banner
+    return redirect("/admin?message=❌ Invalid admin password")
 
 
-# --- Admin System ---
-@app.route('/admin/login', methods=['GET', 'POST'])
-def admin_login():
-    if request.method == 'POST':
-        username = request.form.get('username')
-        password = request.form.get('password')
-        if username == admin_data["username"] and check_password_hash(admin_data["password_hash"], password):
-            session['logged_in'] = True
-            if admin_data.get("require_password_reset", True):
-                return redirect(url_for('admin_reset_password'))
-            flash('Login successful!', 'success')
-            return redirect(url_for('admin_dashboard'))
-        else:
-            flash('Invalid credentials. Please try again.', 'error')
-    return render_template('admin_login.html')
 
-@app.route('/admin/dashboard')
-def admin_dashboard():
-    if not is_logged_in():
-        return redirect(url_for('admin_login'))
 
-    data = load_tokens()
 
-    # Safely handle case where token might be None
-    token = data.get("token")
-    token_value = token.get("value") if isinstance(token, dict) else None
-    domain = data.get("domain", "")
+@app.route("/update_admin_password", methods=["GET", "POST"])
+def update_admin_password():
+    with open("admin.json", "r") as f:
+        admin_data = json.load(f)
 
-    qr_img_data = None
-    if domain:
-        qr = qrcode.QRCode(version=1, box_size=10, border=4)
-        qr.add_data(domain)
-        qr.make(fit=True)
-        img = qr.make_image(fill_color="black", back_color="white")
-        buffer = BytesIO()
-        img.save(buffer, format="PNG")
-        buffer.seek(0)
-        qr_img_data = buffer.getvalue()
+    # Only allow access if coming from login redirect with default password
+    if request.method == "GET":
+        if not request.args.get("force_reset") or not admin_data.get("default_admin_password", False):
+            return redirect("/admin")
+        # Render password change form
+        return render_template("change_password.html")
+
+    # POST logic: update password
+    new_password = request.form.get("new_password")
+    if not new_password:
+        return "Password cannot be empty", 400
+
+    admin_data["admin_password"] = hash_password(new_password)
+    admin_data["default_admin_password"] = False
+
+    with open("admin.json", "w") as f:
+        json.dump(admin_data, f, indent=4)
+
+    # Redirect to gallery configuration page after password change
+    return redirect("/gallery_config")
+
+
+
+@app.route("/gallery_config")
+@admin_required
+def gallery_config():
+    # Load current session token
+    token_file = "token.json"
+    current_token = ""
+    if os.path.exists(token_file):
+        with open(token_file, "r") as f:
+            token_data = json.load(f)
+            current_token = token_data.get("session_token", "")
+
+    # Load host from admin.json
+    host = ""
+    if os.path.exists("admin.json"):
+        with open("admin.json", "r") as f:
+            admin_data = json.load(f)
+            host = admin_data.get("host", "")
+
+    # Generate QR code if host exists
+    qr_image = ""
+    if host:
+        qr = qrcode.make(host)
+        buffer = io.BytesIO()
+        qr.save(buffer, format="PNG")
+        qr_image = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("utf-8")
 
     return render_template(
-        'admin_dashboard.html',
-        token=token_value,
-        qr_img_data=qr_img_data,
-        config=data
+        "gallery_config.html",
+        current_token=current_token,
+        host=host,
+        qr_image=qr_image
     )
 
-@app.route('/admin/update-access-password', methods=['POST'])
-def update_access_password():
-    if not is_logged_in():
-        return redirect(url_for('admin_login'))
-
-    new_password = request.form.get('new_access_password', '').strip()
-    if not new_password:
-        flash('Password cannot be empty.', 'error')
-        return redirect(url_for('admin_dashboard'))
-
-    # Load current admin data from file
-    global admin_data
-    admin_data = load_admin()
-
-    # Update access password
-    admin_data['access_password_hash'] = generate_password_hash(new_password)
-    save_admin(admin_data)
-
-    flash('Access password updated successfully!', 'success')
-    return redirect(url_for('admin_dashboard'))
 
 
-@app.route('/admin/update-settings', methods=['POST'])
-def update_settings():
-    if not is_logged_in():
-        return redirect(url_for('admin_login'))
+@app.route("/update_user_password", methods=["POST"])
+@admin_required
+def update_user_password():
+    # For both AJAX (JSON) and form submission
+    if request.is_json:
+        new_user_password = request.json.get("new_user_password")
+    else:
+        new_user_password = request.form.get("new_user_password")
 
-    data = load_tokens()
-    data['token_required'] = request.form.get('token_required') == 'on'
-    save_tokens(data)
-    flash('Settings updated successfully!', 'success')
-    return redirect(url_for('admin_dashboard'))
+    if not new_user_password:
+        return jsonify({"error": "Password cannot be empty"}), 400
 
-@app.route('/admin/reset-password', methods=['GET', 'POST'])
-def admin_reset_password():
-    if not is_logged_in():
-        return redirect(url_for('admin_login'))
+    with open("admin.json", "r") as f:
+        admin_data = json.load(f)
 
-    if request.method == 'POST':
-        new_password = request.form.get('new_password')
-        confirm_password = request.form.get('confirm_password')
-        if new_password != confirm_password:
-            flash('Passwords do not match.', 'error')
-        elif not new_password:
-            flash('Password cannot be empty.', 'error')
-        else:
-            admin_data['password_hash'] = generate_password_hash(new_password)
-            admin_data['require_password_reset'] = False
-            save_admin(admin_data)
-            flash('Password updated successfully!', 'success')
-            return redirect(url_for('admin_dashboard'))
-    return render_template('admin_reset_password.html')
+    admin_data["user_password"] = hash_password(new_user_password)
 
-@app.route('/admin/generate-qr', methods=['POST'])
-def admin_generate_qr():
-    if not is_logged_in():
-        return {"error": "Unauthorized"}, 401
+    with open("admin.json", "w") as f:
+        json.dump(admin_data, f, indent=4)
 
-    data = load_tokens()
-    custom_domain = request.form.get('custom_domain', '').strip()
-    if not custom_domain:
+    return jsonify({"message": "✅ User access password updated successfully!"})
+
+
+
+@app.route("/generate_token", methods=["POST"])
+@admin_required  # Ensure only admin can generate
+def generate_token():
+    # Generate new token
+    new_token = str(uuid.uuid4())
+
+    # Save to token.json
+    with open("token.json", "w") as f:
+        json.dump({"session_token": new_token}, f, indent=4)
+
+    # Return JSON (no redirects)
+    return jsonify({"new_token": new_token})
+
+
+@app.route("/update_host", methods=["POST"])
+@admin_required
+def update_host():
+    domain = request.json.get("domain", "").strip()
+    if not domain:
         return {"error": "No domain provided"}, 400
 
-    # Save the custom domain
-    data['domain'] = custom_domain
-    save_tokens(data)
+    # Load admin.json
+    with open("admin.json", "r") as f:
+        admin_data = json.load(f)
 
-    # QR code uses the domain directly, no token appended
-    qr = qrcode.QRCode(version=1, box_size=10, border=4)
-    qr.add_data(custom_domain.rstrip('/'))
-    qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white")
-    buffer = BytesIO()
-    img.save(buffer, format="PNG")
-    buffer.seek(0)
-    qr_img_b64 = base64.b64encode(buffer.getvalue()).decode()
+    admin_data["host"] = domain
 
-    return {"url": custom_domain.rstrip('/'), "qr": qr_img_b64}
+    # Save updated JSON
+    with open("admin.json", "w") as f:
+        json.dump(admin_data, f, indent=4)
 
-@app.route('/admin/generate-new-token', methods=['POST'])
-def admin_generate_new_token():
-    if not is_logged_in():
-        return {"error": "Unauthorized"}, 401
-
-    # Load current tokens.json
-    data = load_tokens()
-
-    # Generate a new token
-    new_token = secrets.token_hex(16)
-    data['token'] = {"value": new_token, "timestamp": datetime.now().isoformat()}
-
-    # Save updated token
-    save_tokens(data)
-    return {"token": new_token}
+    return {"host": domain}, 200
 
 
-@app.route('/admin/logout')
+@app.route("/generate_qr", methods=["POST"])
+@admin_required
+def generate_qr():
+    data = request.get_json()
+    domain = data.get("domain", "").strip()
+
+    if not domain:
+        return jsonify({"error": "No domain provided"}), 400
+
+
+    qr = qrcode.make(domain)
+    buffer = io.BytesIO()
+    qr.save(buffer, format="PNG")
+    qr_image = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("utf-8")
+
+    # Save to admin.json for persistence
+    with open("admin.json", "r") as f:
+        admin_data = json.load(f)
+    admin_data["host"] = domain
+    with open("admin.json", "w") as f:
+        json.dump(admin_data, f, indent=4)
+
+    return jsonify({"qr_image": qr_image}), 200
+
+@app.route("/admin_logout")
 def admin_logout():
-    session.clear()
-    flash('You have been logged out.', 'info')
-    return redirect(url_for('admin_login'))
+    with open("admin.json", "r") as f:
+        admin_data = json.load(f)
+    admin_data.pop("session_token", None)
+    admin_data.pop("session_expiry", None)
+    with open("admin.json", "w") as f:
+        json.dump(admin_data, f, indent=4)
 
-# --- Run the app ---
-# Note: For production, use Hypercorn or another WSGI/ASGI server.
-# The following block is kept only for local testing convenience, 
+    response = make_response(redirect("/admin"))
+    response.set_cookie("admin_logged_in", "", expires=0)
+    response.set_cookie("admin_session_token", "", expires=0)
+    return response
 
-if __name__ == '__main__':
-    import sys
-    # For development onlys
-    # app.run(port=8000, host="0.0.0.0", debug=True)
+
+if __name__ == '__main__': 
+    ensure_token_file()
+    ensure_admin_file()
+    # Uncomment ONLY FOR DEV TESTING
+    # app.run(host="0.0.0.0", port="8000", debug=True)

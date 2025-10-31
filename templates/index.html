@@ -1,80 +1,66 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>{{ groom_name }} & {{ bride_name }}’s Wedding ❤️</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
-  <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
+  <title>{{ bride }} & {{ groom }}'s Wedding</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    /* Preview container for multiple images */
+    #preview-container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 1rem;
+    }
+
+    #preview-container img {
+      max-width: 150px;
+      max-height: 150px;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    }
+  </style>
 </head>
-<body class="fade-in">
-  <div class="content-container max-w-lg w-full bg-overlay rounded-2xl shadow-lg p-6 mt-8 text-center">
-    <h1 class="text-3xl font-bold mb-2 text-pink-600">{{ groom_name }} & {{ bride_name }}’s Wedding</h1>
-    <p class="text-gray-700 mb-6">{{ wedding_date }} · {{ wedding_location }}</p>
+<body>
+  <div class="bg-overlay content-container fade-in">
+    <h1 class="fancy">{{ bride }} & {{ groom }}'s Wedding</h1>
+    <p>Select one or more images to upload to the gallery.</p>
 
-    <h2 class="text-xl font-semibold mb-4">Share Your Photos 📸</h2>
-
-    <!-- Form with normal POST -->
-    <form id="upload-form" method="POST" enctype="multipart/form-data" class="mb-6">
-      <input type="file" name="photos" accept="image/*" required multiple class="block w-full border p-2 rounded mb-2">
-      <div id="preview" class="grid grid-cols-3 gap-2 mb-4"></div>
-      <button type="submit" class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600">
-        Upload
-      </button>
+    <!-- Upload Images Section -->
+    <form id="upload-form" action="/upload" method="POST" enctype="multipart/form-data" class="upload-form">
+      <input type="file" id="file-input" name="file" multiple>
+      <button type="submit">Upload Images</button>
     </form>
 
-    <button onclick="loadGallery()" class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600">
-      View Gallery →
-    </button>
-  </div>
+    <!-- Image previews -->
+    <div id="preview-container"></div>
 
-  <div id="fullscreenOverlay" class="fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center hidden z-50">
-    <img id="fullscreenImg" src="" class="max-h-full max-w-full rounded">
-    <button onclick="closeFullscreen()" class="absolute top-4 right-4 text-white text-3xl font-bold">×</button>
+    <div class="nav-links">
+      <a href="/gallery">View Gallery</a>
+    </div>
   </div>
 
   <script>
-    const input = document.querySelector('input[name="photos"]');
-    const preview = document.getElementById('preview');
+    const fileInput = document.getElementById('file-input');
+    const previewContainer = document.getElementById('preview-container');
 
-    // Show image previews
-    input.addEventListener('change', () => {
-      preview.innerHTML = '';
-      Array.from(input.files).forEach(file => {
+    fileInput.addEventListener('change', function() {
+      previewContainer.innerHTML = ''; // clear previous previews
+
+      const files = Array.from(this.files);
+      files.forEach(file => {
+        if (!file.type.startsWith('image/')) return;
+
         const reader = new FileReader();
-        reader.onload = e => {
+        reader.onload = function(e) {
           const img = document.createElement('img');
           img.src = e.target.result;
-          img.className = "w-full h-24 object-cover rounded cursor-pointer";
-          img.onclick = () => openFullscreen(e.target.result);
-          preview.appendChild(img);
-        };
+          previewContainer.appendChild(img);
+        }
         reader.readAsDataURL(file);
       });
     });
-
-    function openFullscreen(src) {
-      const overlay = document.getElementById('fullscreenOverlay');
-      const img = document.getElementById('fullscreenImg');
-      img.src = src;
-      overlay.classList.remove('hidden');
-    }
-
-    function closeFullscreen() {
-      document.getElementById('fullscreenOverlay').classList.add('hidden');
-    }
-
-    document.getElementById('fullscreenOverlay').addEventListener('click', e => {
-      if (e.target.id === 'fullscreenOverlay') closeFullscreen();
-    });
-
-    document.addEventListener('keydown', e => {
-      if (e.key === "Escape") closeFullscreen();
-    });
-
-    function loadGallery() {
-      window.location.href = "{{ url_for('gallery') }}";
-    }
   </script>
 </body>
 </html>

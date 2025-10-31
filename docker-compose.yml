@@ -2,11 +2,11 @@ services:
   web:
     build: .
     container_name: wedding-gallery
-    image: wedding-gallery
     ports:
       - "8000:8000"
     environment:
-      GROOM_NAME: "GROOM_NAME"
-      BRIDE_NAME: "BRIDE_NAME"
+      - BRIDE=Bitt
+      - GROOM=Michael
     volumes:
-      - /path/to/photos/directory:/app/uploads
+      - ./uploads:/app/uploads
+    restart: unless-stopped
