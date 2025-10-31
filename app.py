@@ -2,6 +2,7 @@ from flask import Flask, request, redirect, render_template, make_response, send
 from functools import wraps
 from werkzeug.utils import secure_filename
 from datetime import datetime, timedelta
+from typing import Tuple
 import os
 import json
 import hashlib
@@ -15,11 +16,43 @@ import io
 app = Flask(__name__)
 
 VALID_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", "heic", "svg")
-UPLOAD_FOLDER = os.path.join(app.root_path, "uploads")
+UPLOAD_FOLDER = "/data/uploads"
+BANNED_FILE = "/data/banned.json"
+
+
 BRIDE = os.environ.get("BRIDE", "Madeleine")
 GROOM = os.environ.get("GROOM", "Alexander")
 
-# Auth Functions
+# Track failed login attempts per IP
+FAILED_LOGINS = {}
+
+
+# Configurable limits
+MAX_FAILED_ATTEMPTS = 15
+BAN_DURATION_MINUTES = 15
+
+
+# Load banned IPs
+def load_banned_ips():
+    if os.path.exists(BANNED_FILE):
+        with open(BANNED_FILE, "r") as f:
+            banned_list = json.load(f)
+            banned = {}
+            for entry in banned_list:
+                ip = entry["address"]
+                ts = entry["time"]
+                banned[ip] = datetime.fromisoformat(ts)
+            return banned
+    return {}
+
+# Save banned IPs
+def save_banned_ips():
+    banned_list = [{"address": ip, "time": ts.isoformat()} for ip, ts in banned_ips.items()]
+    with open(BANNED_FILE, "w") as f:
+        json.dump(banned_list, f, indent=4)
+
+        
+        
 def hash_password(password: str) -> str:
     """Hash a password using SHA-256 and return the hex digest."""
     return hashlib.sha256(password.encode()).hexdigest()
@@ -73,10 +106,22 @@ def ensure_token_file():
         print(f"{filename} created with session token: {session_token}")
     else:
         print(f"{filename} already exists.")
+        
+def ensure_banned_file():
+    if not os.path.exists(BANNED_FILE):
+        with open(BANNED_FILE, "w") as f:
+            json.dump({}, f, indent=4)
+        print(f"{BANNED_FILE} created.")
+
 
 ensure_token_file()
 ensure_admin_file()
+os.makedirs(os.path.join(app.root_path, "data"), exist_ok=True)
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+ensure_banned_file()
+
+banned_ips = load_banned_ips()
+
 
 def validate_token():
     """
@@ -102,47 +147,55 @@ def validate_token():
     # Token is valid
     return True
 
-def token_required(func):
-    """Decorator to protect routes that require a valid session token."""
-    @wraps(func)
-    def decorated_function(*args, **kwargs):
-        token_file_path = "token.json"
-        if not os.path.exists(token_file_path):
-            return redirect("/login")
-        
-        # Use a different variable name for the file
-        with open(token_file_path, "r") as file_obj:
-            data = json.load(file_obj)
-        stored_token = data.get("session_token")
 
-        # Get user's cookie token
-        user_token = request.cookies.get("session_token")
-
-        if not user_token or user_token != stored_token:
-            return redirect("/login")
-
-        # Call the original route function
-        return func(*args, **kwargs)
-    return decorated_function
 
 def allowed_file(filename):
     """Check if the uploaded file has an allowed extension."""
     return '.' in filename and os.path.splitext(filename)[1].lower() in VALID_EXTENSIONS
 
 
+
+# Check if IP is currently banned
+def is_ip_banned(ip_address: str) -> Tuple[bool, str]:
+    if ip_address in banned_ips:
+        if datetime.utcnow() < banned_ips[ip_address]:
+            return True, "❌ Your IP is banned"
+        else:
+            # Ban expired
+            del banned_ips[ip_address]
+            if ip_address in FAILED_LOGINS:
+                del FAILED_LOGINS[ip_address]
+            save_banned_ips()
+    return False, ""
+
+# Log login attempts and ban IP if necessary
+def log_login_attempt(ip_address: str, username_type: str, success: bool):
+    timestamp = datetime.utcnow().isoformat()
+    status = "SUCCESS" if success else "FAILURE"
+    log_line = f"[{timestamp}] {status} login attempt ({username_type}) from IP: {ip_address}\n"
+
+    with open("login_attempts.log", "a") as f:
+        f.write(log_line)
+
+    if success:
+        # Reset failed attempts and remove any ban
+        FAILED_LOGINS.pop(ip_address, None)
+        if ip_address in banned_ips:
+            del banned_ips[ip_address]
+            save_banned_ips()
+    else:
+        # Increment failed attempts
+        FAILED_LOGINS[ip_address] = FAILED_LOGINS.get(ip_address, 0) + 1
+
+        # Ban if exceeded
+        if FAILED_LOGINS[ip_address] >= MAX_FAILED_ATTEMPTS:
+            ban_until = datetime.utcnow() + timedelta(minutes=BAN_DURATION_MINUTES)
+            banned_ips[ip_address] = ban_until
+            save_banned_ips()
+
+
+
 # ----- Routes -----
-
-@app.route("/")
-@token_required
-def homepage():
-    # Validate token before showing home page
-    if not validate_token():  # if it returned a redirect
-        return redirect("/login")
-    # Get optional banner message from query parameter
-    message = request.args.get("message", "")
-    
-    return render_template("index.html", bride=BRIDE, groom=GROOM, message=message)
-
 
 def admin_required(func):
     @wraps(func)
@@ -170,12 +223,56 @@ def admin_required(func):
         return func(*args, **kwargs)
     return wrapper
 
+def token_required(func):
+    """Decorator to protect routes that require a valid session token."""
+    @wraps(func)
+    def decorated_function(*args, **kwargs):
+        token_file_path = "token.json"
+        if not os.path.exists(token_file_path):
+            return redirect("/login")
+        
+        # Use a different variable name for the file
+        with open(token_file_path, "r") as file_obj:
+            data = json.load(file_obj)
+        stored_token = data.get("session_token")
+
+        # Get user's cookie token
+        user_token = request.cookies.get("session_token")
+
+        if not user_token or user_token != stored_token:
+            return redirect("/login")
+
+        # Call the original route function
+        return func(*args, **kwargs)
+    return decorated_function
+
+
+@app.route("/")
+@token_required
+def homepage():
+    # Validate token before showing home page
+    if not validate_token():  # if it returned a redirect
+        return redirect("/login")
+    # Get optional banner message from query parameter
+    message = request.args.get("message", "")
+    
+    return render_template("index.html", bride=BRIDE, groom=GROOM, message=message)
+
+
+
 @app.route("/login")
 def login():
     return render_template("login.html")
 
 @app.route("/validate_login", methods=["POST"])
 def validate_login():
+    client_ip = request.remote_addr
+
+    # Check if IP is banned
+    banned, message = is_ip_banned(client_ip)
+    if banned:
+        return render_template("login.html", message=message)
+
     password_input = request.form.get("password")
 
     # Load admin.json
@@ -183,11 +280,12 @@ def validate_login():
         admin_data = json.load(f)
 
     stored_user_password_hashed = admin_data.get("user_password")
-    
-    # Hash the input password and compare
     input_hashed = hash_password(password_input)
-    
+
     if input_hashed == stored_user_password_hashed:
+        # Log successful attempt
+        log_login_attempt(client_ip, "user", True)
+
         # Correct password -> return cookie with session token
         with open("token.json", "r") as f:
             token_data = json.load(f)
@@ -197,15 +295,18 @@ def validate_login():
         response.set_cookie("session_token", session_token)
         return response
     else:
-        # Incorrect password → stay on login page with styled banner
+        # Log failed attempt
+        log_login_attempt(client_ip, "user", False)
+
         message = "❌ Invalid password"
         return render_template("login.html", message=message)
+
 
     
 @app.route("/gallery")
 @token_required
 def gallery():
-    upload_folder = os.path.join(app.root_path, "uploads")
+    upload_folder = UPLOAD_FOLDER
 
     # Ensure the uploads directory exists
     if not os.path.exists(upload_folder):
@@ -240,9 +341,8 @@ def upload_image():
 # Serve images from the uploads folder
 @app.route("/uploads/<filename>")
 def uploaded_file(filename):
-    return send_from_directory(os.path.join(app.root_path, "uploads"), filename)
-    
-    
+    return send_from_directory(UPLOAD_FOLDER, filename)
+
     
 # Admin Panel
 @app.route("/admin")
@@ -255,6 +355,13 @@ def admin_page():
 
 @app.route("/validate_admin", methods=["POST"])
 def validate_admin():
+    client_ip = request.remote_addr
+
+    # Check if IP is banned
+    banned, message = is_ip_banned(client_ip)
+    if banned:
+        return redirect(f"/admin?message={message}")
+    
     admin_password_input = request.form.get("password")
 
     with open("admin.json", "r") as f:
@@ -264,28 +371,29 @@ def validate_admin():
     input_hashed = hash_password(admin_password_input)
 
     if input_hashed == stored_admin_password_hashed:
+        # Log successful attempt
+        log_login_attempt(client_ip, "admin", True)
+
         # Successful login logic (set cookie etc.)
         session_token = str(uuid.uuid4())
         admin_data["session_token"] = session_token
         admin_data["session_expiry"] = (datetime.utcnow() + timedelta(minutes=20)).isoformat()
-
         with open("admin.json", "w") as f:
             json.dump(admin_data, f, indent=4)
 
-        # Determine redirect URL
         if admin_data.get("default_admin_password", True):
             redirect_url = "/update_admin_password?force_reset=true"
         else:
             redirect_url = "/gallery_config"
 
-        # Create response with redirect and set cookies
         response = make_response(redirect(redirect_url))
         response.set_cookie("admin_logged_in", "true", max_age=20*60, httponly=True)
         response.set_cookie("admin_session_token", session_token, max_age=20*60, httponly=True)
-
         return response
 
-    # Invalid password → redirect back with banner
+    # Log failed attempt
+    log_login_attempt(client_ip, "admin", False)
+
     return redirect("/admin?message=❌ Invalid admin password")
 
 

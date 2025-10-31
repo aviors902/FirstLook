@@ -8,5 +8,5 @@ services:
       - BRIDE=Madeleine
       - GROOM=Alexander
     volumes:
-      - ./uploads:/app/uploads
+      - ./data:/data
     restart: unless-stopped
