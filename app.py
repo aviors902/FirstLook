@@ -18,6 +18,7 @@ app = Flask(__name__)
 VALID_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", "heic", "svg")
 UPLOAD_FOLDER = "/data/uploads"
 BANNED_FILE = "/data/banned.json"
+LOG_PATH = "/data/login_attempts.log"
 
 
 BRIDE = os.environ.get("BRIDE", "Madeleine")
@@ -168,13 +169,18 @@ def is_ip_banned(ip_address: str) -> Tuple[bool, str]:
             save_banned_ips()
     return False, ""
 
-# Log login attempts and ban IP if necessary
 def log_login_attempt(ip_address: str, username_type: str, success: bool):
     timestamp = datetime.utcnow().isoformat()
     status = "SUCCESS" if success else "FAILURE"
     log_line = f"[{timestamp}] {status} login attempt ({username_type}) from IP: {ip_address}\n"
 
-    with open("login_attempts.log", "a") as f:
+    # Ensure the ./data directory exists
+    os.makedirs("data", exist_ok=True)
+
+    # Store the log file inside ./data/
+    log_path = LOG_PATH
+
+    with open(log_path, "a") as f:
         f.write(log_line)
 
     if success:
@@ -192,6 +198,7 @@ def log_login_attempt(ip_address: str, username_type: str, success: bool):
             ban_until = datetime.utcnow() + timedelta(minutes=BAN_DURATION_MINUTES)
             banned_ips[ip_address] = ban_until
             save_banned_ips()
+
 
 
 
@@ -564,4 +571,4 @@ if __name__ == '__main__':
     ensure_token_file()
     ensure_admin_file()
     # Uncomment ONLY FOR DEV TESTING
-    # app.run(host="0.0.0.0", port="8000", debug=True)
+    app.run(host="0.0.0.0", port="8000", debug=True)
