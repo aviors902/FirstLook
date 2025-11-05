@@ -160,7 +160,7 @@ def allowed_file(filename):
 def is_ip_banned(ip_address: str) -> Tuple[bool, str]:
     if ip_address in banned_ips:
         if datetime.utcnow() < banned_ips[ip_address]:
-            return True, "❌ Your IP is banned"
+            return True, "Maximum login attempts exceeded! Your IP has been banned"
         else:
             # Ban expired
             del banned_ips[ip_address]
@@ -305,7 +305,7 @@ def validate_login():
         # Log failed attempt
         log_login_attempt(client_ip, "user", False)
 
-        message = "❌ Invalid password"
+        message = "Invalid password"
         return render_template("login.html", message=message)
 
 
@@ -332,7 +332,7 @@ def upload_image():
     files = request.files.getlist("file")
 
     if not files or all(f.filename == "" for f in files):
-        return redirect("/?message=❌ No images attached")  # <-- redirect with banner
+        return redirect("/?message=No images attached")  # <-- redirect with banner
 
     os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
@@ -401,7 +401,7 @@ def validate_admin():
     # Log failed attempt
     log_login_attempt(client_ip, "admin", False)
 
-    return redirect("/admin?message=❌ Invalid admin password")
+    return redirect("/admin?message=Invalid admin password")
 
 
 
@@ -490,7 +490,7 @@ def update_user_password():
     with open("admin.json", "w") as f:
         json.dump(admin_data, f, indent=4)
 
-    return jsonify({"message": "✅ User access password updated successfully!"})
+    return jsonify({"message": "User access password updated successfully!"})
 
 
 
@@ -571,4 +571,4 @@ if __name__ == '__main__':
     ensure_token_file()
     ensure_admin_file()
     # Uncomment ONLY FOR DEV TESTING
-    app.run(host="0.0.0.0", port="8000", debug=True)
+    # app.run(host="0.0.0.0", port="8000", debug=True)

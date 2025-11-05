@@ -19,27 +19,57 @@ body {
    FANCY FONT
    ===================== */
 @font-face {
+    font-family: "Motterdam";
+    src: url("/static/fonts/Motterdam.otf") format("opentype");
+    font-weight: normal;
+    font-style: normal;
+}
+@font-face {
     font-family: "Liana";
-    src: url("/static/fonts/Liana.otf") format("opentype");
+    src: url("/static/fonts/Liana.ttf") format("opentype");
+    font-weight: normal;
+    font-style: normal;
+}
+@font-face {
+    font-family: "Brooklyn";
+    src: url("/static/fonts/Brooklyn.otf") format("opentype");
     font-weight: normal;
     font-style: normal;
 }
 
-.fancy {
-    font-family: "Liana", cursive;
+.Brooklyn {
+    font-family: "Brooklyn", cursive;
     font-weight: normal;
-    line-height: 1.2;
 }
 
-/* Example usage for headings */
-h1.fancy {
-    font-size: 3rem; /* adjust as needed */
+h1.Brooklyn {
+    font-size: 5rem;
     margin-bottom: 1rem;
 }
 
-h2.fancy {
+h2.Brooklyn {
     font-size: 2.5rem;
     margin-bottom: 0.8rem;
+}
+
+.Motterdam {
+    font-family: "Motterdam", cursive;
+    font-weight: normal;
+}
+
+h1.Motterdam {
+  font-size: 3rem;
+  margin-bottom: 1rem;
+}
+
+.Liana {
+  font-family: "Liana", cursive;
+  font-weight: normal;
+}
+
+h1.Liana {
+  font-size: 3rem;
+  margin-bottom: 1rem;
 }
 
 /* Responsive scaling for mobile */
@@ -53,12 +83,11 @@ h2.fancy {
     }
 }
 
-
 /* =====================
    OVERLAY / CONTAINER
    ===================== */
 .bg-overlay {
-  background: rgba(255, 255, 255, 0.85);
+  background: rgb(243, 252, 240);
   backdrop-filter: blur(5px);
 }
 
@@ -123,19 +152,18 @@ input[type="text"] {
   flex: 0 0 auto;
 }
 
-
 /* Login form inline */
 .login-form {
   display: flex;
-  justify-content: center; /* centers the form horizontally */
+  justify-content: center;
   align-items: center;
-  gap: 0.5rem; /* space between input and button */
+  gap: 0.5rem;
   margin-top: 1rem;
 }
 
 .login-form input[type="password"] {
-  flex: 1; /* makes input take available width */
-  max-width: 250px; /* optional max width */
+  flex: 1;
+  max-width: 250px;
   padding: 0.5rem;
   border-radius: 6px;
   border: 1px solid #ccc;
@@ -156,7 +184,6 @@ input[type="text"] {
   background: linear-gradient(135deg, #66BB6A, #388E3C);
   transform: scale(1.03);
 }
-
 
 /* =====================
    BUTTONS
@@ -188,22 +215,22 @@ button:disabled {
    ===================== */
 .password-form {
   display: flex;
-  gap: 0.5rem;          /* space between input and button */
+  gap: 0.5rem;
   justify-content: center;
   align-items: center;
-  flex-wrap: wrap;       /* allows wrapping on smaller screens */
+  flex-wrap: wrap;
   margin-top: 1rem;
 }
 
 .password-form input[type="password"],
 .password-form input[type="text"] {
-  flex: 1;               /* input takes remaining space */
-  min-width: 150px;      /* don't shrink too small */
+  flex: 1;
+  min-width: 150px;
 }
 
 .password-form button {
-  flex-shrink: 0;        /* button keeps natural size */
-  white-space: nowrap;   /* prevent text wrapping */
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 /* =====================
@@ -268,7 +295,7 @@ hr.section-divider {
    ===================== */
 @media (max-width: 640px) {
   body {
-    background-attachment: scroll; /* prevents lag on phones */
+    background-attachment: scroll;
   }
 
   .content-container {
@@ -287,16 +314,29 @@ hr.section-divider {
 
   .password-form {
     flex-direction: column;
-    align-items: center;
+    align-items: stretch;
   }
 
   .nav-links {
     flex-direction: column;
     gap: 0.5rem;
   }
+
+  /* ✅ Fix password input overflow on mobile */
+  .password-form input[type="password"] {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .password-form button {
+    width: 100%;
+  }
 }
 
-/* Make password-form inputs and buttons inline */
+/* =====================
+   INLINE FORM FIXES
+   ===================== */
 .password-form {
   display: flex;
   align-items: center;
@@ -305,10 +345,9 @@ hr.section-divider {
 }
 
 .password-form input[type="password"] {
-  flex: 1; /* makes input expand to available space */
+  flex: 1;
 }
 
-/* Make upload form inputs and buttons inline */
 .upload-form {
   display: flex;
   align-items: center;
@@ -317,5 +356,12 @@ hr.section-divider {
 }
 
 .upload-form input[type="file"] {
-  flex: 1; /* makes the file input expand to available space */
+  flex: 1;
+}
+
+/* =====================
+   GLOBAL BOX SIZING
+   ===================== */
+*, *::before, *::after {
+  box-sizing: border-box;
 }
