@@ -6,8 +6,8 @@ WORKDIR /app
 
 # Copy requirements.txt and install dependencies
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-RUN mkdir -p /data/uploads
+RUN pip install --no-cache-dir -r requirements.txt && \
+    mkdir -p /data/uploads
 
 # Copy the rest of the app
 COPY . .
