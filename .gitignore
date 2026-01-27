@@ -1,0 +1,41 @@
+# .gitignore — exclude JSON, tokens, uploads, and personal data
+# Hide any JSON files (prevents accidentally committing tokens or personal data)
+*.json
+
+# Specific sensitive files
+tokens.json
+admin.json
+tokens*
+
+# Uploads and user data
+uploads/
+
+# Environment and secrets
+.env
+*.env
+*.key
+*.pem
+*.crt
+*.p12
+*.jwk
+*.pfx
+secrets*
+credentials*
+
+# Python artifacts
+__pycache__/
+*.pyc
+
+# Logs and databases
+*.log
+*.sqlite3
+*.db
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Docker
+.dockerignore
