@@ -44,6 +44,24 @@ def is_logged_in():
     return session.get('logged_in', False)
 
 
+def _safe_token_value(data):
+    if not isinstance(data, dict):
+        return None
+    token = data.get('token') or {}
+    if isinstance(token, dict):
+        return token.get('value')
+    return None
+
+
+def _safe_token_timestamp(data):
+    if not isinstance(data, dict):
+        return None
+    token = data.get('token') or {}
+    if isinstance(token, dict):
+        return token.get('timestamp')
+    return None
+
+
 def validate_session_token(presented_token, data):
     # Validate that presented_token matches saved token and is not expired
     # Session lifetime (seconds) - fixed 6 hours
@@ -98,9 +116,11 @@ def rename_uploads(filenames):
 
 def load_tokens():
     if not os.path.exists(TOKENS_FILE):
+        # Create default tokens file with a freshly generated token
+        new_token = secrets.token_hex(16)
         data = {
             "token_required": True,
-            "token": None,
+            "token": {"value": new_token, "timestamp": datetime.now().isoformat()},
             "domain": "",
             "access_password_hash": generate_password_hash("guest")
         }
@@ -110,9 +130,23 @@ def load_tokens():
         with open(TOKENS_FILE, 'r') as f:
             data = json.load(f)
     except json.JSONDecodeError:
+        # Corrupted file — recreate with a fresh token
+        new_token = secrets.token_hex(16)
         data = {
             "token_required": True,
-            "token": None,
+            "token": {"value": new_token, "timestamp": datetime.now().isoformat()},
+            "domain": "",
+            "access_password_hash": generate_password_hash("guest")
+        }
+        save_tokens(data)
+
+    # If the file contains a non-dict JSON value (e.g., `null`) treat as missing and recreate
+    if not isinstance(data, dict):
+        # Non-dict content (e.g., null) — recreate with a fresh token
+        new_token = secrets.token_hex(16)
+        data = {
+            "token_required": True,
+            "token": {"value": new_token, "timestamp": datetime.now().isoformat()},
             "domain": "",
             "access_password_hash": generate_password_hash("guest")
         }
@@ -123,6 +157,11 @@ def load_tokens():
     data.setdefault("token", None)
     data.setdefault("domain", "")
     data.setdefault("access_password_hash", generate_password_hash("guest"))
+    # If token is explicitly null, generate one now and persist
+    if data.get('token') is None:
+        new_token = secrets.token_hex(16)
+        data['token'] = {"value": new_token, "timestamp": datetime.now().isoformat()}
+        save_tokens(data)
     return data
 
 def save_tokens(data):
@@ -172,7 +211,7 @@ def index():
         data['token'] = {"value": new_token, "timestamp": datetime.now().isoformat()}
         save_tokens(data)
 
-    current_token = data['token']['value']
+    current_token = _safe_token_value(data)
 
     # Check session token, header, or cookie
     session_token = session.get('guest_token')
@@ -214,7 +253,7 @@ def index():
 def gallery():
     data = load_tokens()
     token_required = data.get("token_required", True)
-    token_value = data.get("token", {}).get("value")
+    token_value = _safe_token_value(data)
     session_token = session.get('guest_token')
     header_token = request.headers.get('X-ACCESS-TOKEN')
     cookie_token = request.cookies.get('guest_token')
@@ -232,7 +271,7 @@ def uploaded_file(filename):
     # Protect direct file access with the same token check
     data = load_tokens()
     token_required = data.get("token_required", True)
-    token_value = data.get("token", {}).get("value")
+    token_value = _safe_token_value(data)
     session_token = session.get('guest_token')
     header_token = request.headers.get('X-ACCESS-TOKEN')
     cookie_token = request.cookies.get('guest_token')
@@ -260,11 +299,11 @@ def login():
                 save_tokens(data)
 
             # Store token in session
-            session['guest_token'] = data['token']['value']
+            session['guest_token'] = _safe_token_value(data)
 
             # Set a cookie valid for 6 hours (21600 seconds)
             resp = make_response(redirect('/'))
-            resp.set_cookie('guest_token', data['token']['value'], max_age=21600, httponly=True, samesite='Lax')
+            resp.set_cookie('guest_token', _safe_token_value(data), max_age=21600, httponly=True, samesite='Lax')
             return resp
 
         else:
@@ -295,7 +334,18 @@ def admin():
         return redirect(url_for('admin_login'))
     # Render the admin landing page. Provide guest token and config so UI can manage token/QR.
     data = load_tokens()
-    token_value = data.get('token', {}).get('value')
+    # Defensive: if load_tokens returned None or non-dict, recreate defaults and continue
+    if not isinstance(data, dict):
+        app.logger.warning('tokens.json invalid or corrupted — recreating defaults')
+        data = {
+            "token_required": True,
+            "token": None,
+            "domain": "",
+            "access_password_hash": generate_password_hash("guest")
+        }
+        save_tokens(data)
+
+    token_value = (data.get('token') or {}).get('value')
     domain = data.get('domain', "")
 
     qr_img_data = None
@@ -453,4 +503,4 @@ def logout():
 if __name__ == '__main__':
     import sys
     # Uncomment for debugging
-    # app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host='0.0.0.0', port=5000, debug=True)

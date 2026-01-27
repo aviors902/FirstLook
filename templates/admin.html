@@ -28,12 +28,13 @@
     <div class="bg-white p-4 rounded-lg shadow-md mb-6 max-w-xl mx-auto">
       <!-- Current Token -->
       <div class="flex items-center justify-between mb-4">
-        {% if token %}
-          <div class="bg-gray-200 p-2 rounded font-mono text-lg text-gray-800 text-center flex-1 mr-4">
-            <span id="current-token">{{ token }}</span>
-          </div>
+        <div class="bg-gray-200 p-2 rounded font-mono text-lg text-gray-800 text-center flex-1 mr-4">
+          <span id="current-token">{{ token if token else '' }}</span>
+        </div>
+        {% if not token %}
+          <p id="no-token" class="text-gray-500 mr-4">No token generated yet.</p>
         {% else %}
-          <p class="text-gray-500 flex-1 mr-4">No token generated yet.</p>
+          <div style="width:1rem"></div>
         {% endif %}
         <button type="button" id="new-token-btn" class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600">
           Generate New Token
@@ -122,7 +123,13 @@
         try {
           const res = await axios.post('{{ url_for("admin_generate_new_token") }}', {}, { withCredentials: true });
           if (res.data && res.data.token) {
-            document.getElementById('current-token').textContent = res.data.token;
+            const tokenElem = document.getElementById('current-token');
+            if (tokenElem) {
+              tokenElem.textContent = res.data.token;
+            } else {
+              // Fallback: reload to ensure template reflects new token
+              window.location.reload();
+            }
           } else {
             alert('Generate token failed: unexpected response');
           }
@@ -163,29 +170,7 @@
     // Update button state whenever the input changes
     domainInput.addEventListener('input', updateButtonState);
 
-    // Generate QR Code via AJAX
-    document.getElementById('generate-qr-form').addEventListener('submit', async function(e) {
-      e.preventDefault();
-      const formData = new FormData(this);
-      const qrContainer = document.getElementById('qr-result');
-      qrContainer.innerHTML = '';  // clear previous QR
-      try {
-        const res = await axios.post('{{ url_for("admin_generate_qr") }}', formData);
-        if(res.data && res.data.qr) {
-          // update QR image
-          qrContainer.innerHTML =
-            `<img src="data:image/png;base64,${res.data.qr}" class="w-64 h-64 mt-2"><br>` +
-            `<a href="data:image/png;base64,${res.data.qr}" download="qr_code.png" ` +
-            `class="inline-block bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 mt-2">Download QR</a>`;
-          // update the savedDomain to new one and refresh button state
-          savedDomain = domainInput.value.trim();
-          updateButtonState();
-        }
-      } catch(err) {
-        console.error(err);
-        qrContainer.textContent = 'Error generating QR code.';
-      }
-    });
+    // (No-op) QR handler added above with credentials-aware request.
   </script>
 </body>
 </html>
