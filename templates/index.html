@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <title>{{ groom_name }} & {{ bride_name }}’s Wedding ❤️</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+   <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+   <link rel="stylesheet" href="{{ url_for('theme_css') }}">
   <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
 </head>
 <body class="fade-in">
@@ -18,12 +19,12 @@
     <form id="upload-form" method="POST" enctype="multipart/form-data" class="mb-6">
       <input type="file" name="photos" accept="image/*" required multiple class="block w-full border p-2 rounded mb-2">
       <div id="preview" class="grid grid-cols-3 gap-2 mb-4"></div>
-      <button type="submit" class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600">
+      <button type="submit" class="btn px-4 py-2 rounded-lg">
         Upload
       </button>
     </form>
 
-    <button onclick="loadGallery()" class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600">
+    <button onclick="loadGallery()" class="btn px-4 py-2 rounded-lg">
       View Gallery →
     </button>
   </div>

@@ -5,13 +5,14 @@
   <title>Admin Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
   <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('theme_css') }}">
 </head>
 <body class="bg-gray-100 min-h-screen">
   <div class="container mx-auto py-8">
     <h1 class="text-3xl font-bold mb-6 text-pink-600 text-center">Admin Dashboard</h1>
 
     <div class="text-center mb-6">
-      <a href="{{ url_for('index') }}" class="inline-block bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600">Visit Site</a>
+      <a href="{{ url_for('index') }}" class="inline-block btn px-4 py-2 rounded-lg">Visit Site</a>
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -27,6 +28,21 @@
     <!-- Token / QR Section -->
     <div class="bg-white p-4 rounded-lg shadow-md mb-6 max-w-xl mx-auto">
       <!-- Current Token -->
+
+          <!-- Token Required Toggle -->
+      <div class="bg-white p-4 rounded-lg shadow-md mb-6 max-w-xl mx-auto">
+        <form action="{{ url_for('update_settings') }}" method="POST" class="flex items-center">
+          <label class="flex items-center space-x-2 text-lg">
+            <input type="checkbox" name="token_required" {% if config.token_required %}checked{% endif %}>
+            <span>Require Guest Token for access</span>
+          </label>
+          <button type="submit" class="ml-auto btn px-4 py-2 rounded-lg text-lg">
+            Update Settings
+          </button>
+        </form>
+      </div>
+
+
       <div class="flex items-center justify-between mb-4">
         <div class="bg-gray-200 p-2 rounded font-mono text-lg text-gray-800 text-center flex-1 mr-4">
           <span id="current-token">{{ token if token else '' }}</span>
@@ -34,9 +50,9 @@
         {% if not token %}
           <p id="no-token" class="text-gray-500 mr-4">No token generated yet.</p>
         {% else %}
-          <div style="width:1rem"></div>
+          <div class="spacer"></div>
         {% endif %}
-        <button type="button" id="new-token-btn" class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600">
+        <button type="button" id="new-token-btn" class="btn px-4 py-2 rounded-lg">
           Generate New Token
         </button>
       </div>
@@ -47,8 +63,8 @@
           <input type="text" id="custom-domain" name="custom_domain" placeholder="Enter custom domain" required
                 class="border p-2 rounded flex-1 text-lg"
                 value="{{ config.domain if config.domain else '' }}">
-          <button type="submit" id="generate-qr-btn"
-                  class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600">
+            <button type="submit" id="generate-qr-btn"
+              class="btn px-4 py-2 rounded-lg">
             Generate QR
           </button>
         </form>
@@ -57,7 +73,7 @@
           {% if qr_img_data %}
             <img src="{{ qr_img_data }}" class="w-64 h-64 mt-2"><br>
             <a href="{{ qr_img_data }}" download="qr_code.png"
-              class="inline-block bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 mt-2">Download QR</a>
+              class="inline-block btn px-4 py-2 rounded-lg mt-2">Download QR</a>
           {% endif %}
         </div>
       </div>
@@ -68,22 +84,69 @@
       <form action="{{ url_for('update_access_password') }}" method="POST" class="inline flex-1 flex items-center space-x-2">
         <input type="password" name="new_access_password" placeholder="New access password" required
           class="flex-1 border p-2 rounded text-lg">
-        <button type="submit" class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 text-lg">
+        <button type="submit" class="btn px-4 py-2 rounded-lg text-lg">
           Update Password
         </button>
       </form>
     </div>
 
-    <!-- Token Required Toggle -->
+    <!-- Wallpaper Management -->
+    <div class="bg-white p-4 rounded-lg shadow-md mb-6 max-w-3xl mx-auto">
+      <h2 class="text-xl font-semibold mb-3 text-center">Background Images</h2>
+
+      <div class="mb-4 text-center">
+        <p class="text-gray-600">Manage uploaded wallpapers below.</p>
+      </div>
+
+      {% if wallpapers and wallpapers|length > 0 %}
+        <form action="{{ url_for('admin_select_wallpaper') }}" method="POST" class="flex flex-wrap gap-4 mb-4 justify-center">
+          {% for wp in wallpapers %}
+            <label class="w-40 text-center border p-2 rounded">
+              <div class="w-full h-24 flex items-center justify-center overflow-hidden mb-2 rounded">
+                <img src="{{ url_for('static', filename='wallpapers/' ~ wp) }}" alt="{{ wp }}" class="object-cover w-full h-full">
+              </div>
+              <div class="flex items-center justify-center">
+                <input type="radio" name="selected" value="{{ wp }}" id="wp-{{ loop.index }}" {% if wp == selected %}checked{% endif %}>
+                <label for="wp-{{ loop.index }}" class="ml-2">Select</label>
+              </div>
+              <div class="text-xs text-gray-500 mt-1 break-words">{{ wp }}</div>
+            </label>
+          {% endfor %}
+          <div class="w-full text-center mt-2">
+            <button type="submit" class="btn px-4 py-2 rounded-lg">Set Selected Wallpaper</button>
+          </div>
+        </form>
+      {% else %}
+        <p class="text-gray-500 mb-4">No wallpapers uploaded yet.</p>
+      {% endif %}
+
+      <div class="text-center">
+        <form action="{{ url_for('admin_upload_wallpaper') }}" method="POST" enctype="multipart/form-data" class="flex items-center justify-center space-x-2">
+          <input type="file" name="wallpaper" accept="image/*" required class="border p-2 rounded">
+          <button type="submit" class="btn px-4 py-2 rounded-lg">Upload & Select</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Theme Palette -->
     <div class="bg-white p-4 rounded-lg shadow-md mb-6 max-w-xl mx-auto">
-      <form action="{{ url_for('update_settings') }}" method="POST" class="flex items-center">
-        <label class="flex items-center space-x-2 text-lg">
-          <input type="checkbox" name="token_required" {% if config.token_required %}checked{% endif %}>
-          <span>Require Guest Token for access</span>
-        </label>
-        <button type="submit" class="ml-auto bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 text-lg">
-          Update Settings
-        </button>
+      <form action="{{ url_for('admin_update_theme') }}" method="POST" class="flex items-center space-x-4">
+        <div class="flex items-center space-x-2">
+          <label class="text-sm">Primary</label>
+          <input type="color" name="primary_color" value="{{ config.palette.primary if config.palette and config.palette.primary else '#ec4899' }}">
+        </div>
+        <div class="flex items-center space-x-2">
+          <label class="text-sm">Hover</label>
+          <input type="color" name="hover_color" value="{{ config.palette.hover if config.palette and config.palette.hover else '#db2777' }}">
+        </div>
+        <div class="flex items-center space-x-2">
+          <label class="text-sm">Text</label>
+          <input type="color" name="text_color" value="{{ config.palette.text if config.palette and config.palette.text else '#ffffff' }}">
+        </div>
+        <div class="ml-auto flex items-center space-x-2">
+          <button type="submit" class="btn px-4 py-2 rounded-lg">Save Palette</button>
+          <button type="submit" formaction="{{ url_for('admin_reset_theme') }}" formmethod="post" class="btn btn-sm" title="Reset to default palette">Reset to Default</button>
+        </div>
       </form>
     </div>
 
@@ -107,8 +170,8 @@
           const qrSrc = res.data.qr && res.data.qr.startsWith && res.data.qr.startsWith('data:') ? res.data.qr : `data:image/png;base64,${res.data.qr}`;
           qrContainer.innerHTML =
             `<img src="${qrSrc}" class="w-64 h-64 mt-2"><br>` +
-            `<a href="${qrSrc}" download="qr_code.png"
-              class="inline-block bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 mt-2">Download QR</a>`;
+              `<a href="${qrSrc}" download="qr_code.png"
+                class="inline-block btn px-4 py-2 rounded-lg mt-2">Download QR</a>`;
         }
       } catch(err) {
         console.error(err);
@@ -155,12 +218,10 @@
     function updateButtonState() {
       if(domainInput.value.trim() === savedDomain.trim()) {
         qrButton.disabled = true;
-        qrButton.classList.remove('bg-pink-500', 'hover:bg-pink-600');
-        qrButton.classList.add('bg-gray-400', 'cursor-not-allowed');
+        qrButton.classList.add('btn-disabled');
       } else {
         qrButton.disabled = false;
-        qrButton.classList.remove('bg-gray-400', 'cursor-not-allowed');
-        qrButton.classList.add('bg-pink-500', 'hover:bg-pink-600');
+        qrButton.classList.remove('btn-disabled');
       }
     }
 

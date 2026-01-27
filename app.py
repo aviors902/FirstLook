@@ -11,6 +11,8 @@ import json
 import qrcode
 from io import BytesIO
 import base64
+import shutil
+from flask import Response
 
 app = Flask(__name__)
 app.jinja_env.filters['b64encode'] = lambda data: base64.b64encode(data).decode()
@@ -28,6 +30,10 @@ ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'password')  # default, can be
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'heic'}
 app.config['UPLOAD_FOLDER'] = 'uploads'
 app.config['MAX_CONTENT_LENGTH'] = 14 * 1024 * 1024  # 14MB
+
+# Wallpaper directory inside static
+WALLPAPER_DIR = os.path.join('static', 'wallpapers')
+os.makedirs(WALLPAPER_DIR, exist_ok=True)
 
 TOKENS_FILE = 'tokens.json'
 ADMIN_FILE = 'admin.json'
@@ -114,6 +120,22 @@ def rename_uploads(filenames):
             counter += 1
         os.rename(src, dest)
 
+
+def _sanitize_wallpaper_filename(original_filename):
+    """Create a safe, timestamped filename for wallpapers.
+
+    Format: YYYYmmdd-HHMMSS-slug.ext (slug is lowercased, alnum and dashes, max 30 chars)
+    """
+    orig = secure_filename(original_filename or '')
+    base, ext = os.path.splitext(orig)
+    # create a slug: keep letters, numbers and dashes
+    slug = re.sub(r'[^A-Za-z0-9\-]+', '-', base).strip('-').lower()
+    if not slug:
+        slug = 'wallpaper'
+    slug = slug[:30]
+    timestamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+    return f"{timestamp}-{slug}{ext.lower()}"
+
 def load_tokens():
     if not os.path.exists(TOKENS_FILE):
         # Create default tokens file with a freshly generated token
@@ -157,12 +179,40 @@ def load_tokens():
     data.setdefault("token", None)
     data.setdefault("domain", "")
     data.setdefault("access_password_hash", generate_password_hash("guest"))
+    # Wallpaper selection
+    data.setdefault('selected_wallpaper', None)
+    # Color palette defaults
+    data.setdefault('palette', {
+        'primary': '#ec4899',
+        'text': '#ffffff',
+        'hover': '#db2777'
+    })
     # If token is explicitly null, generate one now and persist
     if data.get('token') is None:
         new_token = secrets.token_hex(16)
         data['token'] = {"value": new_token, "timestamp": datetime.now().isoformat()}
         save_tokens(data)
     return data
+
+
+@app.route('/theme.css')
+def theme_css():
+    data = load_tokens()
+    pal = data.get('palette', {})
+    primary = pal.get('primary', '#ec4899')
+    text = pal.get('text', '#ffffff')
+    hover = pal.get('hover', '#db2777')
+    css = f":root {{ --btn-bg: {primary}; --btn-text: {text}; --btn-hover: {hover}; }}\n"
+    css += ".btn { background-color: var(--btn-bg) !important; color: var(--btn-text) !important; }\n"
+    css += ".btn:hover { background-color: var(--btn-hover) !important; }\n"
+    css += ".btn-disabled { opacity: 0.6; cursor: not-allowed; }\n"
+    resp = Response(css, mimetype='text/css')
+    # Enable caching for improved performance; admin UI uses a cache-busting ?t= timestamp
+    resp.headers['Cache-Control'] = 'public, max-age=86400'
+    # Remove legacy anti-cache headers if present
+    resp.headers.pop('Pragma', None)
+    resp.headers.pop('Expires', None)
+    return resp
 
 def save_tokens(data):
     with open(TOKENS_FILE, 'w') as f:
@@ -371,7 +421,20 @@ def admin():
                 svg_bytes = svg_str.encode('utf-8')
             qr_img_data = f"data:image/svg+xml;base64,{base64.b64encode(svg_bytes).decode()}"
 
-    return render_template('admin.html', token=token_value, qr_img_data=qr_img_data, config=data)
+    # Wallpaper info: list available wallpapers inside WALLPAPER_DIR
+    wallpapers = []
+    try:
+        for fn in sorted(os.listdir(WALLPAPER_DIR), reverse=True):
+            if allowed_file(fn):
+                wallpapers.append(fn)
+    except Exception:
+        wallpapers = []
+
+    selected = data.get('selected_wallpaper')
+    selected_url = url_for('static', filename=f'wallpapers/{selected}') if selected else None
+
+    return render_template('admin.html', token=token_value, qr_img_data=qr_img_data, config=data,
+                           wallpapers=wallpapers, selected=selected, selected_url=selected_url)
 
 @app.route('/admin/update-access-password', methods=['POST'])
 def update_access_password():
@@ -399,6 +462,34 @@ def update_settings():
     data['token_required'] = request.form.get('token_required') == 'on'
     save_tokens(data)
     flash('Settings updated successfully!', 'success')
+    return redirect(url_for('admin'))
+
+
+@app.route('/admin/update-theme', methods=['POST'])
+def admin_update_theme():
+    if not is_logged_in():
+        return redirect(url_for('admin_login'))
+    primary = request.form.get('primary_color', '').strip() or '#ec4899'
+    text = request.form.get('text_color', '').strip() or '#ffffff'
+    hover = request.form.get('hover_color', '').strip() or '#db2777'
+    data = load_tokens()
+    data['palette'] = {'primary': primary, 'text': text, 'hover': hover}
+    save_tokens(data)
+    flash('Theme updated successfully!', 'success')
+    # Redirect back to admin (no query timestamp). Theme CSS remains cached;
+    # admin UI will continue to work without appending a timestamp to the URL.
+    return redirect(url_for('admin'))
+
+
+@app.route('/admin/reset-theme', methods=['POST'])
+def admin_reset_theme():
+    if not is_logged_in():
+        return redirect(url_for('admin_login'))
+    data = load_tokens()
+    default = {'primary': '#ec4899', 'text': '#ffffff', 'hover': '#db2777'}
+    data['palette'] = default
+    save_tokens(data)
+    flash('Palette reset to default values.', 'success')
     return redirect(url_for('admin'))
 
 @app.route('/admin/reset-password', methods=['GET', 'POST'])
@@ -480,6 +571,55 @@ def admin_generate_new_token():
     return resp
 
 
+@app.route('/admin/upload-wallpaper', methods=['POST'])
+def admin_upload_wallpaper():
+    if not is_logged_in():
+        return redirect(url_for('admin_login'))
+
+    file = request.files.get('wallpaper')
+    if not file:
+        flash('No file selected.', 'error')
+        return redirect(url_for('admin'))
+
+    if not allowed_file(file.filename):
+        flash('Invalid file type. Allowed: png, jpg, jpeg, gif, heic', 'error')
+        return redirect(url_for('admin'))
+
+    # Save file into WALLPAPER_DIR using a sanitized, timestamped name and ensure uniqueness.
+    candidate = _sanitize_wallpaper_filename(file.filename)
+    name, ext = os.path.splitext(candidate)
+    counter = 1
+    dest_path = os.path.join(WALLPAPER_DIR, candidate)
+    while os.path.exists(dest_path):
+        candidate = f"{name}-{counter}{ext}"
+        dest_path = os.path.join(WALLPAPER_DIR, candidate)
+        counter += 1
+
+    try:
+        # Save the uploaded file stream directly
+        file.stream.seek(0)
+        with open(dest_path, 'wb') as out_f:
+            out_f.write(file.stream.read())
+
+        # Mark the newly uploaded wallpaper as selected
+        data = load_tokens()
+        data['selected_wallpaper'] = candidate
+        save_tokens(data)
+
+        # Also copy the selected wallpaper into the legacy static/wallpaper.png path
+        try:
+            shutil.copyfile(dest_path, os.path.join('static', 'wallpaper.png'))
+        except Exception:
+            app.logger.exception('Failed to copy selected wallpaper to static/wallpaper.png')
+
+        flash('Wallpaper uploaded and selected successfully.', 'success')
+    except Exception:
+        app.logger.exception('Failed to save wallpaper')
+        flash('Failed to save uploaded image.', 'error')
+
+    return redirect(url_for('admin'))
+
+
 @app.route('/admin/logout')
 def admin_logout():
     session.clear()
@@ -495,6 +635,35 @@ def logout():
     resp.set_cookie('guest_token', '', expires=0)
     flash('You have been logged out.', 'info')
     return resp
+
+
+@app.route('/admin/select-wallpaper', methods=['POST'])
+def admin_select_wallpaper():
+    if not is_logged_in():
+        return redirect(url_for('admin_login'))
+
+    selected = request.form.get('selected')
+    if not selected:
+        flash('No wallpaper selected.', 'error')
+        return redirect(url_for('admin'))
+
+    # Validate the selected file exists in the wallpapers dir
+    if not os.path.exists(os.path.join(WALLPAPER_DIR, selected)):
+        flash('Selected wallpaper not found.', 'error')
+        return redirect(url_for('admin'))
+
+    data = load_tokens()
+    data['selected_wallpaper'] = selected
+    save_tokens(data)
+    # Copy to legacy static/wallpaper.png so templates referencing it continue to work
+    try:
+        src = os.path.join(WALLPAPER_DIR, selected)
+        dst = os.path.join('static', 'wallpaper.png')
+        shutil.copyfile(src, dst)
+    except Exception:
+        app.logger.exception('Failed to copy selected wallpaper to static/wallpaper.png')
+    flash('Selected wallpaper updated.', 'success')
+    return redirect(url_for('admin'))
 
 # --- Run the app ---
 # Note: For production, use Hypercorn or another WSGI/ASGI server.

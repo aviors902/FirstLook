@@ -4,24 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Gallery Configuration</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('theme_css') }}">
 </head>
 <body>
     <!-- Banner -->
-    <div id="alert-banner" style="
-        display: none;
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        background-color: #f44336;
-        color: white;
-        text-align: center;
-        padding: 0.75rem;
-        font-weight: bold;
-        z-index: 1000;
-        transition: opacity 0.5s ease-in-out;
-        "></div>
+    <div id="alert-banner" class="alert-banner"></div>
 
     <div class="bg-overlay content-container fade-in">
         <h1>Gallery Configuration</h1>
@@ -29,20 +17,20 @@
         <!-- Update User Password -->
         <form id="update-password-form" class="password-form">
             <input type="password" id="new_user_password" name="new_user_password" placeholder="New User Access Password" required>
-            <button type="submit">Update User Password</button>
+            <button type="submit" class="btn px-4 py-2 rounded-lg">Update User Password</button>
         </form>
-        <div id="password-message" style="margin-top: 0.5rem; color: green; display: none;"></div>
+        <div id="password-message" class="password-message"></div>
 
         <hr class="section-divider">
 
         <!-- QR Code Section -->
-        <div class="password-form" style="text-align: center; margin-top: 1rem;">
+        <div class="password-form text-center-mt">
             <input type="text" id="custom-domain" placeholder="Enter custom domain" value="{{ host }}">
-            <button type="button" id="generate-qr-btn">Generate QR Code</button>
-            <div style="margin-top: 1rem;">
-                <img id="qr-code" src="" alt="QR Code" class="qr-code" style="display: none;">
+            <button type="button" id="generate-qr-btn" class="btn px-4 py-2 rounded-lg">Generate QR Code</button>
+            <div class="mt-2">
+                <img id="qr-code" src="" alt="QR Code" class="qr-code">
                 <br>
-                <button id="download-qr-btn" type="button" style="display: none; margin-top: 0.5rem;">Download QR Code</button>
+                <button id="download-qr-btn" type="button" class="btn px-4 py-2 rounded-lg qr-download">Download QR Code</button>
             </div>
         </div>
 
@@ -50,9 +38,9 @@
 
         <!-- Session Token Section -->
         <div class="password-form token-section">
-            <label for="current-token" style="margin-right: 0.5rem;">Current Token:</label>
+            <label for="current-token" class="label-spaced">Current Token:</label>
             <input type="text" id="current-token" value="{{ current_token }}" readonly>
-            <button id="generate-token-btn" type="button">Generate New Session Token</button>
+            <button id="generate-token-btn" type="button" class="btn px-4 py-2 rounded-lg">Generate New Session Token</button>
         </div>
 
         <div class="nav-links">

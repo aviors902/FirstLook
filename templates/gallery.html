@@ -5,14 +5,15 @@
   <title>{{ groom_name }} & {{ bride_name }}’s Gallery 💕</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('theme_css') }}">
   <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
 </head>
-<body class="bg-gray-50 text-center p-6 fade-in" style="background-image: url('/static/wallpaper.png'); background-size: cover; background-position: center; background-attachment: fixed;">
+<body class="bg-gray-50 text-center p-6 fade-in">
 
   <div class="bg-overlay max-w-6xl mx-auto rounded-2xl p-4">
     <h1 class="text-3xl font-bold text-pink-600 mb-6">{{ groom_name }} & {{ bride_name }}’s Gallery</h1>
 
-    <button onclick="loadHome()" class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 mb-6">← Back to Home</button>
+    <button onclick="loadHome()" class="btn px-4 py-2 rounded-lg mb-6">← Back to Home</button>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
       {% for photo in photos %}
