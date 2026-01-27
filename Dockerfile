@@ -17,6 +17,8 @@ COPY . .
 ENV GROOM_NAME="Alex"
 ENV BRIDE_NAME="Madeleine"
 ENV FLASK_ENV="production"
+ENV ADMIN_USERNAME="admin"
+ENV ADMIN_PASSWORD="password"
 
 # Ensure uploads folder exists
 RUN mkdir -p uploads

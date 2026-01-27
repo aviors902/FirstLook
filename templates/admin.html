@@ -1,52 +1,191 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin Login</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <title>Admin Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
 </head>
-<body>
+<body class="bg-gray-100 min-h-screen">
+  <div class="container mx-auto py-8">
+    <h1 class="text-3xl font-bold mb-6 text-pink-600 text-center">Admin Dashboard</h1>
 
-  {% if message %}
-  <div id="admin-alert-banner" style="
-      display: block;
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      background-color: #f44336;
-      color: white;
-      text-align: center;
-      padding: 0.75rem;
-      font-weight: bold;
-      z-index: 1000;
-  ">
-      {{ message }}
+    <div class="text-center mb-6">
+      <a href="{{ url_for('index') }}" class="inline-block bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600">Visit Site</a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="mb-4 p-3 rounded {{ 'bg-red-200 text-red-800' if category == 'error' else 'bg-green-200 text-green-800' }}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <!-- Token / QR Section -->
+    <div class="bg-white p-4 rounded-lg shadow-md mb-6 max-w-xl mx-auto">
+      <!-- Current Token -->
+      <div class="flex items-center justify-between mb-4">
+        {% if token %}
+          <div class="bg-gray-200 p-2 rounded font-mono text-lg text-gray-800 text-center flex-1 mr-4">
+            <span id="current-token">{{ token }}</span>
+          </div>
+        {% else %}
+          <p class="text-gray-500 flex-1 mr-4">No token generated yet.</p>
+        {% endif %}
+        <button type="button" id="new-token-btn" class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600">
+          Generate New Token
+        </button>
+      </div>
+
+      <!-- QR Code and Domain Form -->
+      <div class="text-center mt-4">
+        <form id="generate-qr-form" class="flex items-center space-x-2 justify-center mt-4">
+          <input type="text" id="custom-domain" name="custom_domain" placeholder="Enter custom domain" required
+                class="border p-2 rounded flex-1 text-lg"
+                value="{{ config.domain if config.domain else '' }}">
+          <button type="submit" id="generate-qr-btn"
+                  class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600">
+            Generate QR
+          </button>
+        </form>
+
+        <div id="qr-result" class="flex flex-col items-center">
+          {% if qr_img_data %}
+            <img src="{{ qr_img_data }}" class="w-64 h-64 mt-2"><br>
+            <a href="{{ qr_img_data }}" download="qr_code.png"
+              class="inline-block bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 mt-2">Download QR</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Access Password Update -->
+    <div class="bg-white p-4 rounded-lg shadow-md mb-6 max-w-xl mx-auto flex items-center space-x-2">
+      <form action="{{ url_for('update_access_password') }}" method="POST" class="inline flex-1 flex items-center space-x-2">
+        <input type="password" name="new_access_password" placeholder="New access password" required
+          class="flex-1 border p-2 rounded text-lg">
+        <button type="submit" class="bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 text-lg">
+          Update Password
+        </button>
+      </form>
+    </div>
+
+    <!-- Token Required Toggle -->
+    <div class="bg-white p-4 rounded-lg shadow-md mb-6 max-w-xl mx-auto">
+      <form action="{{ url_for('update_settings') }}" method="POST" class="flex items-center">
+        <label class="flex items-center space-x-2 text-lg">
+          <input type="checkbox" name="token_required" {% if config.token_required %}checked{% endif %}>
+          <span>Require Guest Token for access</span>
+        </label>
+        <button type="submit" class="ml-auto bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 text-lg">
+          Update Settings
+        </button>
+      </form>
+    </div>
+
+
+    <!-- Logout -->
+    <div class="text-center">
+      <a href="{{ url_for('admin_logout') }}" class="text-pink-600 hover:underline text-lg">Logout</a>
+    </div>
   </div>
 
   <script>
-  window.addEventListener("DOMContentLoaded", () => {
-      const banner = document.getElementById("admin-alert-banner");
-      if (banner) {
-          setTimeout(() => banner.style.display = "none", 3000);
+    // Generate QR Code
+    document.getElementById('generate-qr-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const formData = new FormData(this);
+      const qrContainer = document.getElementById('qr-result');
+      qrContainer.innerHTML = '';  // clear previous QR
+      try {
+        const res = await axios.post('{{ url_for("admin_generate_qr") }}', formData, { withCredentials: true });
+        if(res.data && res.data.qr) {
+          const qrSrc = res.data.qr && res.data.qr.startsWith && res.data.qr.startsWith('data:') ? res.data.qr : `data:image/png;base64,${res.data.qr}`;
+          qrContainer.innerHTML =
+            `<img src="${qrSrc}" class="w-64 h-64 mt-2"><br>` +
+            `<a href="${qrSrc}" download="qr_code.png"
+              class="inline-block bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 mt-2">Download QR</a>`;
+        }
+      } catch(err) {
+        console.error(err);
+        qrContainer.textContent = 'Error generating QR code.';
       }
-  });
+    });
+
+    // Generate New Token
+    document.getElementById('new-token-btn').addEventListener('click', async function() {
+      if (!confirm('Are you sure you want to generate a new token?')) return;
+      try {
+        try {
+          const res = await axios.post('{{ url_for("admin_generate_new_token") }}', {}, { withCredentials: true });
+          if (res.data && res.data.token) {
+            document.getElementById('current-token').textContent = res.data.token;
+          } else {
+            alert('Generate token failed: unexpected response');
+          }
+        } catch (err) {
+          if (err.response) {
+            const errMsg = err.response.data && err.response.data.error ? err.response.data.error : JSON.stringify(err.response.data);
+            alert('Cannot generate token: ' + err.response.status + ' ' + errMsg);
+          } else {
+            alert('Cannot generate token: ' + err.message);
+          }
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Cannot generate token.');
+      }
+    });
   </script>
-  {% endif %}
+  <script>
+    const domainInput = document.getElementById('custom-domain');
+    const qrButton = document.getElementById('generate-qr-btn');
+    const savedDomain = "{{ config.domain if config.domain else '' }}";
 
-  <div class="bg-overlay content-container fade-in">
-    <h1>Administrator Login</h1>
-    <p>Enter the admin password to access the dashboard.</p>
+    function updateButtonState() {
+      if(domainInput.value.trim() === savedDomain.trim()) {
+        qrButton.disabled = true;
+        qrButton.classList.remove('bg-pink-500', 'hover:bg-pink-600');
+        qrButton.classList.add('bg-gray-400', 'cursor-not-allowed');
+      } else {
+        qrButton.disabled = false;
+        qrButton.classList.remove('bg-gray-400', 'cursor-not-allowed');
+        qrButton.classList.add('bg-pink-500', 'hover:bg-pink-600');
+      }
+    }
 
-    <form action="/validate_admin" method="POST" style="display: flex; gap: 0.5rem; align-items: center;">
-      <input type="password" id="password" name="password" placeholder="Admin Password" required style="flex: 1;">
-      <button type="submit">Login</button>
-    </form>
+    // Initial check on page load
+    updateButtonState();
 
-    <div class="nav-links">
-      <a href="/">Home</a>
-    </div>
-  </div>
+    // Update button state whenever the input changes
+    domainInput.addEventListener('input', updateButtonState);
+
+    // Generate QR Code via AJAX
+    document.getElementById('generate-qr-form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const formData = new FormData(this);
+      const qrContainer = document.getElementById('qr-result');
+      qrContainer.innerHTML = '';  // clear previous QR
+      try {
+        const res = await axios.post('{{ url_for("admin_generate_qr") }}', formData);
+        if(res.data && res.data.qr) {
+          // update QR image
+          qrContainer.innerHTML =
+            `<img src="data:image/png;base64,${res.data.qr}" class="w-64 h-64 mt-2"><br>` +
+            `<a href="data:image/png;base64,${res.data.qr}" download="qr_code.png" ` +
+            `class="inline-block bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600 mt-2">Download QR</a>`;
+          // update the savedDomain to new one and refresh button state
+          savedDomain = domainInput.value.trim();
+          updateButtonState();
+        }
+      } catch(err) {
+        console.error(err);
+        qrContainer.textContent = 'Error generating QR code.';
+      }
+    });
+  </script>
 </body>
 </html>

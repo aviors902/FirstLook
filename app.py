@@ -2,6 +2,7 @@ from flask import Flask, render_template, request, redirect, url_for, send_from_
 import os
 from datetime import datetime, timedelta
 from werkzeug.utils import secure_filename
+import os
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
 import secrets
@@ -15,6 +16,14 @@ app = Flask(__name__)
 app.jinja_env.filters['b64encode'] = lambda data: base64.b64encode(data).decode()
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
+# --- Environment Variables ---
+groom_name = os.environ.get('GROOM_NAME', 'Default Groom')
+bride_name = os.environ.get('BRIDE_NAME', 'Default Bride')
+
+ADMIN_USERNAME = os.environ.get('ADMIN_USERNAME', 'admin')
+ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'password')  # default, can be changed via env
+
+
 # --- Configuration ---
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'heic'}
 app.config['UPLOAD_FOLDER'] = 'uploads'
@@ -23,11 +32,6 @@ app.config['MAX_CONTENT_LENGTH'] = 14 * 1024 * 1024  # 14MB
 TOKENS_FILE = 'tokens.json'
 ADMIN_FILE = 'admin.json'
 
-groom_name = os.environ.get('GROOM_NAME', 'Default Groom')
-bride_name = os.environ.get('BRIDE_NAME', 'Default Bride')
-
-ADMIN_USERNAME = 'admin'
-ADMIN_PASSWORD = 'password'  # default, can be changed
 
 # Ensure upload folder exists
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
@@ -70,8 +74,8 @@ def rename_uploads(filenames):
     filenames: list of basenames (not full paths) located in app.config['UPLOAD_FOLDER']
     New filename format: YYYYmmdd_HHMMSS_microsec + original extension
     """
-    # pattern for filenames already in the datetime format: YYYYmmdd_HHMMSS_microsec and optional counter
-    existing_pattern = re.compile(r"^\d{8}_\d{6}_\d{6}(?:_\d+)?$")
+    # pattern for filenames already in the datetime format: YYYY-MM-DD-HHMM and optional counter
+    existing_pattern = re.compile(r"^\d{4}-\d{2}-\d{2}-\d{4}(?:-\d+)?$")
 
     for fname in filenames:
         src = os.path.join(app.config['UPLOAD_FOLDER'], fname)
@@ -81,12 +85,13 @@ def rename_uploads(filenames):
         # If file already uses datetime-based name, skip renaming
         if existing_pattern.match(base):
             continue
-        new_base = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        # New filename format: YYYY-MM-DD-HHMM
+        new_base = datetime.now().strftime("%Y-%m-%d-%H%M")
         new_name = new_base + ext
         dest = os.path.join(app.config['UPLOAD_FOLDER'], new_name)
         counter = 1
         while os.path.exists(dest):
-            new_name = f"{new_base}_{counter}{ext}"
+            new_name = f"{new_base}-{counter}{ext}"
             dest = os.path.join(app.config['UPLOAD_FOLDER'], new_name)
             counter += 1
         os.rename(src, dest)
@@ -139,8 +144,8 @@ def load_admin():
             return data
     else:
         data = {
-            "username": "admin",
-            "password_hash": generate_password_hash("password"),
+            "username": ADMIN_USERNAME,
+            "password_hash": generate_password_hash(ADMIN_PASSWORD),
             "require_password_reset": True,
             "secret_key": secrets.token_hex(16),
             "access_password_hash": generate_password_hash("guest")
@@ -279,32 +284,44 @@ def admin_login():
             if admin_data.get("require_password_reset", True):
                 return redirect(url_for('admin_reset_password'))
             flash('Login successful!', 'success')
-            return redirect(url_for('admin_dashboard'))
+            return redirect(url_for('admin'))
         else:
             flash('Invalid credentials. Please try again.', 'error')
     return render_template('admin_login.html')
 
-@app.route('/admin/dashboard')
-def admin_dashboard():
+@app.route('/admin')
+def admin():
     if not is_logged_in():
         return redirect(url_for('admin_login'))
-
+    # Render the admin landing page. Provide guest token and config so UI can manage token/QR.
     data = load_tokens()
-    token_value = data.get("token", {}).get("value")
-    domain = data.get("domain", "")
+    token_value = data.get('token', {}).get('value')
+    domain = data.get('domain', "")
 
     qr_img_data = None
     if domain:
         qr = qrcode.QRCode(version=1, box_size=10, border=4)
         qr.add_data(domain)
         qr.make(fit=True)
-        img = qr.make_image(fill_color="black", back_color="white")
-        buffer = BytesIO()
-        img.save(buffer, format="PNG")
-        buffer.seek(0)
-        qr_img_data = buffer.getvalue()
+        try:
+            img = qr.make_image(fill_color="black", back_color="white")
+            buffer = BytesIO()
+            img.save(buffer, format="PNG")
+            buffer.seek(0)
+            qr_img_data = f"data:image/png;base64,{base64.b64encode(buffer.getvalue()).decode()}"
+        except Exception:
+            try:
+                from qrcode.image.svg import SvgImage
+                img = qr.make_image(image_factory=SvgImage)
+                buffer = BytesIO()
+                img.save(buffer)
+                svg_bytes = buffer.getvalue()
+            except Exception:
+                svg_str = qr.make_image(image_factory=qrcode.image.svg.SvgImage).to_string()
+                svg_bytes = svg_str.encode('utf-8')
+            qr_img_data = f"data:image/svg+xml;base64,{base64.b64encode(svg_bytes).decode()}"
 
-    return render_template('admin_dashboard.html', token=token_value, qr_img_data=qr_img_data, config=data)
+    return render_template('admin.html', token=token_value, qr_img_data=qr_img_data, config=data)
 
 @app.route('/admin/update-access-password', methods=['POST'])
 def update_access_password():
@@ -314,14 +331,14 @@ def update_access_password():
     new_password = request.form.get('new_access_password', '').strip()
     if not new_password:
         flash('Password cannot be empty.', 'error')
-        return redirect(url_for('admin_dashboard'))
+        return redirect(url_for('admin'))
 
     data = load_tokens()
     admin_data['access_password_hash'] = generate_password_hash(new_password)
     save_tokens(data)
     save_admin(admin_data)
     flash('Access password updated successfully!', 'success')
-    return redirect(url_for('admin_dashboard'))
+    return redirect(url_for('admin'))
 
 @app.route('/admin/update-settings', methods=['POST'])
 def update_settings():
@@ -332,7 +349,7 @@ def update_settings():
     data['token_required'] = request.form.get('token_required') == 'on'
     save_tokens(data)
     flash('Settings updated successfully!', 'success')
-    return redirect(url_for('admin_dashboard'))
+    return redirect(url_for('admin'))
 
 @app.route('/admin/reset-password', methods=['GET', 'POST'])
 def admin_reset_password():
@@ -351,7 +368,7 @@ def admin_reset_password():
             admin_data['require_password_reset'] = False
             save_admin(admin_data)
             flash('Password updated successfully!', 'success')
-            return redirect(url_for('admin_dashboard'))
+            return redirect(url_for('admin'))
     return render_template('admin_reset_password.html')
 
 @app.route('/admin/generate-qr', methods=['POST'])
@@ -372,13 +389,30 @@ def admin_generate_qr():
     qr = qrcode.QRCode(version=1, box_size=10, border=4)
     qr.add_data(custom_domain.rstrip('/'))
     qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white")
-    buffer = BytesIO()
-    img.save(buffer, format="PNG")
-    buffer.seek(0)
-    qr_img_b64 = base64.b64encode(buffer.getvalue()).decode()
+    # Prefer PNG (Pillow). If Pillow is not available, fall back to SVG.
+    try:
+        img = qr.make_image(fill_color="black", back_color="white")
+        buffer = BytesIO()
+        img.save(buffer, format="PNG")
+        buffer.seek(0)
+        qr_img_b64 = base64.b64encode(buffer.getvalue()).decode()
+        qr_data_url = f"data:image/png;base64,{qr_img_b64}"
+    except Exception:
+        try:
+            from qrcode.image.svg import SvgImage
+            img = qr.make_image(image_factory=SvgImage)
+            buffer = BytesIO()
+            # SvgImage provides a save method
+            img.save(buffer)
+            svg_bytes = buffer.getvalue()
+        except Exception:
+            # Last resort: get string representation
+            svg_str = qr.make_image(image_factory=qrcode.image.svg.SvgImage).to_string()
+            svg_bytes = svg_str.encode('utf-8')
+        qr_data_url = f"data:image/svg+xml;base64,{base64.b64encode(svg_bytes).decode()}"
 
-    return {"url": custom_domain.rstrip('/'), "qr": qr_img_b64}
+    return {"url": custom_domain.rstrip('/'), "qr": qr_data_url}
+
 
 @app.route('/admin/generate-new-token', methods=['POST'])
 def admin_generate_new_token():
@@ -390,7 +424,11 @@ def admin_generate_new_token():
     new_token = secrets.token_hex(16)
     data['token'] = {"value": new_token, "timestamp": datetime.now().isoformat()}
     save_tokens(data)
-    return {"token": new_token}
+    # Return token and set guest cookie so browser immediately uses it
+    resp = make_response(jsonify({"token": new_token}))
+    resp.set_cookie('guest_token', new_token, max_age=21600, httponly=True, samesite='Lax')
+    return resp
+
 
 @app.route('/admin/logout')
 def admin_logout():

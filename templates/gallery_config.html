@@ -106,15 +106,16 @@
             if (!domain) return showBanner("Please enter a domain name");
 
             try {
-                const response = await fetch("/generate_qr", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ domain })
-                });
+                    const response = await fetch("{{ url_for('admin_generate_qr') }}", {
+                        method: "POST",
+                        credentials: 'same-origin',
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ domain })
+                    });
                 const data = await response.json();
 
-                if (response.ok && data.qr_image) {
-                    qrImg.src = data.qr_image;
+                    if (response.ok && data.qr) {
+                        qrImg.src = (data.qr && data.qr.startsWith && data.qr.startsWith('data:')) ? data.qr : `data:image/png;base64,${data.qr}`;
                     qrImg.style.display = "block";
                     downloadBtn.style.display = "inline-block";
                     savedHost = domain;
@@ -141,10 +142,10 @@
         // Generate new session token
         generateTokenBtn.addEventListener("click", async () => {
             try {
-                const response = await fetch("/generate_token", { method: "POST" });
+                    const response = await fetch("{{ url_for('admin_generate_new_token') }}", { method: "POST", credentials: 'same-origin' });
                 if (response.ok) {
                     const data = await response.json();
-                    currentTokenElem.value = data.new_token;
+                        currentTokenElem.value = data.token;
                 } else {
                     showBanner("Failed to generate new token.");
                 }

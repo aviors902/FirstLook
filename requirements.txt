@@ -1,5 +1,5 @@
 Flask>=2.3.0
 Werkzeug>=2.3.0
 qrcode>=7.4
-hypercorn==0.18.0
-
+hypercorn>=0.18.0
+Pillow>=12.1.0

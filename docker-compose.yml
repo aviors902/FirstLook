@@ -10,5 +10,9 @@ services:
     environment:
       GROOM_NAME: "GROOM_NAME"
       BRIDE_NAME: "BRIDE_NAME"
+      # Optional: set admin defaults
+      # Change these before first run to avoid using the default credentials. 
+      ADMIN_USERNAME: "admin"
+      ADMIN_PASSWORD: "password"
     volumes:
       - <path/to/target/directory>:/app/uploads
