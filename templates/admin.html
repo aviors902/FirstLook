@@ -5,9 +5,10 @@
   <title>Admin Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
   <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('theme_css') }}">
 </head>
-<body class="bg-gray-100 min-h-screen">
+<body class="fade-in min-h-screen">
   <div class="container mx-auto py-8">
     <h1 class="text-3xl font-bold mb-6 text-pink-600 text-center">Admin Dashboard</h1>
 
@@ -82,10 +83,10 @@
     <!-- Access Password Update -->
     <div class="bg-white p-4 rounded-lg shadow-md mb-6 max-w-xl mx-auto flex items-center space-x-2">
       <form action="{{ url_for('update_access_password') }}" method="POST" class="inline flex-1 flex items-center space-x-2">
-        <input type="password" name="new_access_password" placeholder="New access password" required
+        <input type="password" name="new_access_password" placeholder="New guest password" required
           class="flex-1 border p-2 rounded text-lg">
         <button type="submit" class="btn px-4 py-2 rounded-lg text-lg">
-          Update Password
+          Update Guest Password
         </button>
       </form>
     </div>
@@ -123,7 +124,7 @@
       <div class="text-center">
         <form action="{{ url_for('admin_upload_wallpaper') }}" method="POST" enctype="multipart/form-data" class="flex items-center justify-center space-x-2">
           <input type="file" name="wallpaper" accept="image/*" required class="border p-2 rounded">
-          <button type="submit" class="btn px-4 py-2 rounded-lg">Upload & Select</button>
+          <button type="submit" class="btn px-4 py-2 rounded-lg">Upload</button>
         </form>
       </div>
     </div>
