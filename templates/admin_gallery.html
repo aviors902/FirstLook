@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin - Manage Gallery</title>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('theme_css') }}">
+</head>
+<body class="fade-in min-h-screen">
+  <div class="container mx-auto py-8">
+    <h1 class="text-2xl font-bold mb-6 text-pink-600 text-center">Manage Gallery</h1>
+
+    <div class="text-center mb-6">
+      <a href="{{ url_for('admin') }}" class="inline-block btn px-4 py-2 rounded-lg">Back to Admin</a>
+      <a href="{{ url_for('index') }}" class="inline-block btn px-4 py-2 rounded-lg ml-2">Visit Site</a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="mb-4 p-3 rounded {{ 'bg-red-200 text-red-800' if category == 'error' else 'bg-green-200 text-green-800' }}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    {% if photos and photos|length > 0 %}
+      <form id="batch-delete-form" action="{{ url_for('admin_delete_photos') }}" method="POST">
+        <div class="flex items-center justify-center mb-4 space-x-4">
+          <button type="button" id="select-all-btn" class="btn px-4 py-2 rounded-lg">Select All</button>
+          <button id="delete-selected-btn" type="submit" class="btn px-4 py-2 rounded-lg" disabled>Delete Selected</button>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {% for p in photos %}
+            <div class="border rounded p-2 text-center">
+              <div class="w-full h-40 flex items-center justify-center overflow-hidden mb-2 rounded">
+                <img src="{{ url_for('uploaded_file', filename=p) }}" alt="{{ p }}" class="object-cover w-full h-full">
+              </div>
+              <div class="text-xs text-gray-600 break-words mb-2">{{ p }}</div>
+              <div class="flex items-center justify-center space-x-2">
+                <label class="flex items-center space-x-2">
+                  <input type="checkbox" name="filenames" value="{{ p }}" class="select-photo"> <span class="text-sm">Select</span>
+                </label>
+                <form action="{{ url_for('admin_delete_photo') }}" method="POST" onsubmit="return confirm('Delete this photo?');">
+                  <input type="hidden" name="filename" value="{{ p }}">
+                  <button type="submit" class="btn px-3 py-1 rounded-lg">Delete</button>
+                </form>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </form>
+    {% else %}
+      <p class="text-center text-gray-500">No photos uploaded yet.</p>
+    {% endif %}
+
+    <script>
+      const selectAllBtn = document.getElementById('select-all-btn');
+      const deleteBtn = document.getElementById('delete-selected-btn');
+      const checkboxes = document.querySelectorAll('.select-photo');
+
+      function updateDeleteButtonState(){
+        const anyChecked = Array.from(checkboxes).some(cb => cb.checked);
+        deleteBtn.disabled = !anyChecked;
+      }
+
+      // Toggle select/unselect all
+      selectAllBtn && selectAllBtn.addEventListener('click', function(){
+        const allChecked = Array.from(checkboxes).every(cb => cb.checked);
+        const newState = !allChecked;
+        checkboxes.forEach(cb => cb.checked = newState);
+        selectAllBtn.textContent = newState ? 'Unselect All' : 'Select All';
+        updateDeleteButtonState();
+      });
+
+      checkboxes.forEach(cb => cb.addEventListener('change', function(){
+        // Update select-all button label based on current selection
+        if(Array.from(checkboxes).every(c => c.checked)) {
+          selectAllBtn.textContent = 'Unselect All';
+        } else {
+          selectAllBtn.textContent = 'Select All';
+        }
+        updateDeleteButtonState();
+      }));
+
+      // Confirm on batch delete submit
+      document.getElementById('batch-delete-form').addEventListener('submit', function(e){
+        const selected = Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.value);
+        if(selected.length === 0){ e.preventDefault(); return; }
+        if(!confirm('Delete ' + selected.length + ' selected photo(s)?')){
+          e.preventDefault();
+        }
+      });
+    </script>
+
+  </div>
+</body>
+</html>

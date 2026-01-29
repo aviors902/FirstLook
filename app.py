@@ -41,28 +41,19 @@ os.makedirs(WALLPAPER_DIR, exist_ok=True)
 # Allow storing tokens/admin in a mounted data directory (only these files)
 _env_tokens = os.environ.get('TOKENS_FILE')
 _env_admin = os.environ.get('ADMIN_FILE')
-_data_dir = os.environ.get('DATA_DIR')
+_data_dir = os.environ.get('DATA_DIR')  # kept for backward-compat but not used for file locations
 
+# Only honor explicit env vars for token/admin files. Avoid using DATA_DIR as a bind
+# mount for storing config files so only `uploads` needs to be mounted by the container.
 if _env_tokens:
     TOKENS_FILE = _env_tokens
-elif _data_dir:
-    TOKENS_FILE = os.path.join(_data_dir, 'tokens.json')
 else:
     TOKENS_FILE = 'tokens.json'
 
 if _env_admin:
     ADMIN_FILE = _env_admin
-elif _data_dir:
-    ADMIN_FILE = os.path.join(_data_dir, 'admin.json')
 else:
     ADMIN_FILE = 'admin.json'
-
-# Ensure DATA_DIR exists if provided
-if _data_dir:
-    try:
-        os.makedirs(_data_dir, exist_ok=True)
-    except Exception:
-        pass
 
 
 # Ensure upload folder exists
@@ -280,6 +271,9 @@ def load_admin():
                 'text': '#ffffff',
                 'hover': '#db2777'
             })
+            # ensure bride/groom names exist and default to env vars
+            data.setdefault('groom_name', groom_name)
+            data.setdefault('bride_name', bride_name)
             save_admin(data)
             return data
     else:
@@ -295,6 +289,10 @@ def load_admin():
                 'text': '#ffffff',
                 'hover': '#db2777'
             }
+            ,
+            # bride/groom defaults come from environment variables defined above
+            "groom_name": groom_name,
+            "bride_name": bride_name
         }
         save_admin(data)
         return data
@@ -353,7 +351,10 @@ def index():
             rename_uploads(saved_files)
         return redirect('/gallery')
 
-    return render_template('index.html', groom_name=groom_name, bride_name=bride_name)
+    # Prefer stored names in admin.json, fallback to env vars
+    effective_groom = admin_data.get('groom_name', groom_name)
+    effective_bride = admin_data.get('bride_name', bride_name)
+    return render_template('index.html', groom_name=effective_groom, bride_name=effective_bride)
 
 
 @app.route('/gallery')
@@ -371,7 +372,9 @@ def gallery():
         return redirect(url_for('login'))
 
     photos = sorted(os.listdir(app.config['UPLOAD_FOLDER']), reverse=True)
-    return render_template('gallery.html', groom_name=groom_name, bride_name=bride_name, photos=photos)
+    effective_groom = admin_data.get('groom_name', groom_name)
+    effective_bride = admin_data.get('bride_name', bride_name)
+    return render_template('gallery.html', groom_name=effective_groom, bride_name=effective_bride, photos=photos)
 
 @app.route('/uploads/<filename>')
 def uploaded_file(filename):
@@ -501,8 +504,13 @@ def admin():
         'hover': '#db2777'
     })
 
+    # Provide stored bride/groom names to the admin template
+    stored_groom = admin_data.get('groom_name', groom_name)
+    stored_bride = admin_data.get('bride_name', bride_name)
+
     return render_template('admin.html', token=token_value, qr_img_data=qr_img_data, config=data,
-                           wallpapers=wallpapers, selected=selected, selected_url=selected_url)
+                           wallpapers=wallpapers, selected=selected, selected_url=selected_url,
+                           groom_name=stored_groom, bride_name=stored_bride)
 
 @app.route('/admin/update-access-password', methods=['POST'])
 def update_access_password():
@@ -556,6 +564,20 @@ def admin_reset_theme():
     admin_data['palette'] = default
     save_admin(admin_data)
     flash('Palette reset to default values.', 'success')
+    return redirect(url_for('admin'))
+
+
+@app.route('/admin/update-names', methods=['POST'])
+def admin_update_names():
+    if not is_logged_in():
+        return redirect(url_for('admin_login'))
+
+    groom = request.form.get('groom_name', '').strip() or groom_name
+    bride = request.form.get('bride_name', '').strip() or bride_name
+    admin_data['groom_name'] = groom
+    admin_data['bride_name'] = bride
+    save_admin(admin_data)
+    flash('Bride and groom names updated successfully!', 'success')
     return redirect(url_for('admin'))
 
 @app.route('/admin/reset-password', methods=['GET', 'POST'])
@@ -716,6 +738,84 @@ def admin_select_wallpaper():
     save_admin(admin_data)
     flash('Selected wallpaper updated.', 'success')
     return redirect(url_for('admin'))
+
+
+@app.route('/admin/gallery')
+def admin_gallery():
+    if not is_logged_in():
+        return redirect(url_for('admin_login'))
+    try:
+        photos = sorted(os.listdir(app.config['UPLOAD_FOLDER']), reverse=True)
+    except Exception:
+        photos = []
+    return render_template('admin_gallery.html', photos=photos)
+
+
+@app.route('/admin/delete-photo', methods=['POST'])
+def admin_delete_photo():
+    if not is_logged_in():
+        return redirect(url_for('admin_login'))
+
+    filename = request.form.get('filename', '')
+    if not filename:
+        flash('No filename provided.', 'error')
+        return redirect(url_for('admin_gallery'))
+
+    # Prevent path traversal by using basename and ensuring it matches
+    safe_name = os.path.basename(filename)
+    if safe_name != filename:
+        flash('Invalid filename.', 'error')
+        return redirect(url_for('admin_gallery'))
+
+    file_path = os.path.join(app.config['UPLOAD_FOLDER'], safe_name)
+    if not os.path.exists(file_path):
+        flash('File not found.', 'error')
+        return redirect(url_for('admin_gallery'))
+
+    try:
+        os.remove(file_path)
+        flash(f'Deleted {safe_name}', 'success')
+    except Exception:
+        app.logger.exception('Failed to delete file')
+        flash('Failed to delete file.', 'error')
+
+    return redirect(url_for('admin_gallery'))
+
+
+@app.route('/admin/delete-photos', methods=['POST'])
+def admin_delete_photos():
+    if not is_logged_in():
+        return redirect(url_for('admin_login'))
+
+    filenames = request.form.getlist('filenames')
+    if not filenames:
+        flash('No files selected.', 'error')
+        return redirect(url_for('admin_gallery'))
+
+    deleted = []
+    failed = []
+    for fname in filenames:
+        safe_name = os.path.basename(fname)
+        if safe_name != fname:
+            failed.append(fname)
+            continue
+        file_path = os.path.join(app.config['UPLOAD_FOLDER'], safe_name)
+        if not os.path.exists(file_path):
+            failed.append(safe_name)
+            continue
+        try:
+            os.remove(file_path)
+            deleted.append(safe_name)
+        except Exception:
+            app.logger.exception('Failed to delete file %s', safe_name)
+            failed.append(safe_name)
+
+    if deleted:
+        flash(f'Deleted {len(deleted)} file(s).', 'success')
+    if failed:
+        flash('Failed to delete: ' + ', '.join(failed), 'error')
+
+    return redirect(url_for('admin_gallery'))
 
 # --- Run the app ---
 # Note: For production, use Hypercorn or another WSGI/ASGI server.
