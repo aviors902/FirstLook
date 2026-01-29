@@ -19,7 +19,8 @@ app.jinja_env.filters['b64encode'] = lambda data: base64.b64encode(data).decode(
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
 # Disable client-side caching for static files
-app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
+# Set static file cache lifetime to 2 hours (seconds)
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 60 * 60 * 2
 
 # --- Environment Variables ---
 groom_name = os.environ.get('GROOM_NAME', 'Alex')
