@@ -12,7 +12,6 @@ services:
       # Change these before first run to avoid using the default credentials. 
       ADMIN_USERNAME: "admin"
       ADMIN_PASSWORD: "password"
-
+    restart: unless-stopped
     volumes:
       - ./uploads:/app/uploads
-      - ./data:/app/data
