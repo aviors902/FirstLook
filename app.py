@@ -11,7 +11,6 @@ import json
 import qrcode
 from io import BytesIO
 import base64
-import shutil
 from flask import Response
 
 app = Flask(__name__)
@@ -42,7 +41,7 @@ os.makedirs(WALLPAPER_DIR, exist_ok=True)
 # Allow storing tokens/admin in a mounted data directory (only these files)
 _env_tokens = os.environ.get('TOKENS_FILE')
 _env_admin = os.environ.get('ADMIN_FILE')
-_data_dir = os.environ.get('DATA_DIR')  # kept for backward-compat but not used for file locations
+# Note: DATA_DIR support removed for config file locations to avoid bind-mount requirements
 
 # Only honor explicit env vars for token/admin files. Avoid using DATA_DIR as a bind
 # mount for storing config files so only `uploads` needs to be mounted by the container.
@@ -76,14 +75,6 @@ def _safe_token_value(data):
         return token.get('value')
     return None
 
-
-def _safe_token_timestamp(data):
-    if not isinstance(data, dict):
-        return None
-    token = data.get('token') or {}
-    if isinstance(token, dict):
-        return token.get('timestamp')
-    return None
 
 
 def validate_session_token(presented_token, data):
@@ -139,20 +130,7 @@ def rename_uploads(filenames):
         os.rename(src, dest)
 
 
-def _sanitize_wallpaper_filename(original_filename):
-    """Create a safe, timestamped filename for wallpapers.
 
-    Format: YYYYmmdd-HHMMSS-slug.ext (slug is lowercased, alnum and dashes, max 30 chars)
-    """
-    orig = secure_filename(original_filename or '')
-    base, ext = os.path.splitext(orig)
-    # create a slug: keep letters, numbers and dashes
-    slug = re.sub(r'[^A-Za-z0-9\-]+', '-', base).strip('-').lower()
-    if not slug:
-        slug = 'wallpaper'
-    slug = slug[:30]
-    timestamp = datetime.now().strftime('%Y%m%d-%H%M%S')
-    return f"{timestamp}-{slug}{ext.lower()}"
 
 def load_tokens():
     if not os.path.exists(TOKENS_FILE):
@@ -317,8 +295,6 @@ def index():
         data['token'] = {"value": new_token, "timestamp": datetime.now().isoformat()}
         save_tokens(data)
 
-    current_token = _safe_token_value(data)
-
     # Check session token, header, or cookie
     session_token = session.get('guest_token')
     header_token = request.headers.get('X-ACCESS-TOKEN')
@@ -362,7 +338,6 @@ def index():
 def gallery():
     data = load_tokens()
     token_required = data.get("token_required", True)
-    token_value = _safe_token_value(data)
     session_token = session.get('guest_token')
     header_token = request.headers.get('X-ACCESS-TOKEN')
     cookie_token = request.cookies.get('guest_token')
@@ -382,7 +357,6 @@ def uploaded_file(filename):
     # Protect direct file access with the same token check
     data = load_tokens()
     token_required = data.get("token_required", True)
-    token_value = _safe_token_value(data)
     session_token = session.get('guest_token')
     header_token = request.headers.get('X-ACCESS-TOKEN')
     cookie_token = request.cookies.get('guest_token')
@@ -675,15 +649,18 @@ def admin_upload_wallpaper():
         return redirect(url_for('admin'))
 
     # Save file into WALLPAPER_DIR using a sanitized original filename (no timestamp).
-    orig_name = secure_filename(file.filename)
-    if not orig_name:
-        orig_name = 'wallpaper'
-    name, ext = os.path.splitext(orig_name)
-    candidate = orig_name
+    # Sanitize filename using existing `secure_filename`, prefix with timestamp, and ensure uniqueness
+    orig = secure_filename(file.filename or '')
+    if not orig:
+        orig = 'wallpaper'
+    name, ext = os.path.splitext(orig)
+    timestamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+    candidate_base = f"{timestamp}-{name.lower()}"
+    candidate = candidate_base + (ext.lower() or '')
     counter = 1
     dest_path = os.path.join(WALLPAPER_DIR, candidate)
     while os.path.exists(dest_path):
-        candidate = f"{name}-{counter}{ext}"
+        candidate = f"{candidate_base}-{counter}{ext.lower()}"
         dest_path = os.path.join(WALLPAPER_DIR, candidate)
         counter += 1
 

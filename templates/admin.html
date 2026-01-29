@@ -129,7 +129,7 @@
                 <input type="radio" name="selected" value="{{ wp }}" id="wp-{{ loop.index }}" {% if wp == selected %}checked{% endif %}>
                 <label for="wp-{{ loop.index }}" class="ml-2">Select</label>
               </div>
-              <div class="text-xs text-gray-500 mt-1 break-words">{{ wp }}</div>
+              
             </label>
           {% endfor %}
           <div class="w-full text-center mt-2">
@@ -168,12 +168,6 @@
           <button type="submit" formaction="{{ url_for('admin_reset_theme') }}" formmethod="post" class="btn btn-sm" title="Reset to default palette">Reset to Default</button>
         </div>
       </form>
-    </div>
-
-
-    <!-- Logout -->
-    <div class="text-center">
-      <a href="{{ url_for('admin_logout') }}" class="text-pink-600 hover:underline text-lg">Logout</a>
     </div>
   </div>
 
