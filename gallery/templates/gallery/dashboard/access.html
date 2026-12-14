@@ -1,0 +1,53 @@
+{% extends "gallery/dashboard/base.html" %}
+{% block title %}Guest access{% endblock %}
+{% block content %}
+<h1>Guest access</h1>
+
+<section class="panel access-grid">
+  <div>
+    <img class="qr" src="{% url 'dashboard:qr_png' %}" alt="QR code that opens the gallery" width="260" height="260">
+  </div>
+  <div class="stack">
+    <h2>Share the gallery</h2>
+    <p>Guests scan this QR code and go straight in - no typing needed. The code contains the address below, which includes the secret access code.</p>
+    <div class="copy-row">
+      <input type="text" readonly value="{{ join_url }}" id="join-url" aria-label="Guest link">
+      <button type="button" class="btn" data-copy="join-url">Copy link</button>
+    </div>
+    <p>Guests without a camera can go to <strong>{{ manual_url }}</strong> and enter the code
+      <strong class="code">{{ site.access_key }}</strong></p>
+    <div class="actions">
+      <a class="btn btn-primary" href="{% url 'dashboard:print' %}" target="_blank" rel="noopener">Printable table card</a>
+      <a class="btn" href="{% url 'dashboard:qr_png' %}?download=1">Download QR (PNG)</a>
+      <a class="btn" href="{% url 'dashboard:qr_svg' %}?download=1">Download QR (SVG)</a>
+    </div>
+    <p class="help">Anyone with this link or code can see and add photos. Don't post it publicly.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Settings</h2>
+  <form method="post" class="stack">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save">
+    {% for field in form %}{% include "gallery/dashboard/_field.html" %}{% endfor %}
+    <div><button type="submit" class="btn btn-primary">Save settings</button></div>
+  </form>
+</section>
+
+<section class="panel danger-zone">
+  <h2>Change the access code</h2>
+  <p>If the link has been shared with people who shouldn't have it, change the code. <strong>Every guest is signed out and printed QR codes stop working.</strong></p>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="rotate">
+    <button type="submit" class="btn btn-danger" data-confirm="Create a new random code? All guests will be signed out and existing QR codes will stop working.">Generate a new random code</button>
+  </form>
+  <form method="post" class="cols align-end">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="custom_key">
+    {% with field=key_form.new_key %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+    <div class="field"><button type="submit" class="btn" data-confirm="Change the code? All guests will be signed out and existing QR codes will stop working.">Use this code</button></div>
+  </form>
+</section>
+{% endblock %}

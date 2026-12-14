@@ -1,0 +1,10 @@
+{% extends "gallery/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block body_class %}centered{% endblock %}
+{% block content %}
+<main class="card join-card">
+  <h1 class="heading">{{ title }}</h1>
+  <p class="lead">{{ message }}</p>
+  <a class="btn btn-block" href="{% url 'gallery:home' %}">Back to the gallery</a>
+</main>
+{% endblock %}

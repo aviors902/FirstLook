@@ -1,0 +1,10 @@
+{% for photo in page %}<a class="tile" href="{% url 'gallery:photo_full' photo.id %}"
+   data-full="{% url 'gallery:photo_full' photo.id %}"
+   data-download="{% url 'gallery:photo_full' photo.id %}?download=1"
+   data-report="{% url 'gallery:report' photo.id %}"
+   data-reported="{% if photo.id|stringformat:'s' in reported %}1{% endif %}"
+   data-caption="{% if photo.uploader_name %}Shared by {{ photo.uploader_name }}{% endif %}"><img
+   src="{% url 'gallery:photo_thumb' photo.id %}" loading="lazy" decoding="async"
+   width="{{ photo.width|default:4 }}" height="{{ photo.height|default:3 }}"
+   alt="{% if photo.uploader_name %}Photo shared by {{ photo.uploader_name }}{% else %}Guest photo{% endif %}"></a>{% endfor %}
+{% if page.has_next %}<span class="next-page" data-next="?page={{ page.next_page_number }}&amp;partial=1" hidden></span>{% endif %}

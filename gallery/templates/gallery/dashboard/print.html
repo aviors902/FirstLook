@@ -1,0 +1,22 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Table card · {{ site.heading }}</title>
+  <link rel="stylesheet" href="{% static 'gallery/dashboard.css' %}">
+  <link rel="stylesheet" href="{% url 'gallery:theme' %}?v={{ site.theme_version }}">
+  <script src="{% static 'gallery/dashboard.js' %}" defer></script>
+</head>
+<body class="print-body">
+  <div class="print-tools"><button type="button" class="btn btn-primary" data-print>Print</button>
+    <span class="muted">Tip: print on card stock and place one on each table.</span></div>
+  <article class="print-card">
+    <h1 class="print-heading">{{ site.heading }}</h1>
+    <p class="print-lead">Share your photos with us!</p>
+    <img src="{% url 'dashboard:qr_svg' %}" alt="QR code" class="print-qr">
+    <p class="print-steps">Point your phone camera at the code to open the gallery.</p>
+    <p class="print-small">Or visit <strong>{{ manual_url }}</strong><br>and enter <strong class="code">{{ site.access_key }}</strong></p>
+  </article>
+</body>
+</html>

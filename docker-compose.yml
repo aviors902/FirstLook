@@ -1,17 +1,33 @@
 services:
   web:
     build: .
+    image: wedding-gallery:latest
     container_name: wedding-gallery
-    image: wedding-gallery
+    restart: unless-stopped
     ports:
       - "8000:8000"
-    environment:
-      GROOM_NAME: "Alexander"
-      BRIDE_NAME: "Madeleine"
-      # Optional: set admin defaults
-      # Change these before first run to avoid using the default credentials. 
-      ADMIN_USERNAME: "admin"
-      ADMIN_PASSWORD: "password"
-    restart: unless-stopped
+    env_file:
+      - .env
     volumes:
-      - ./uploads:/app/uploads
+      # Database, photos, uploaded fonts and backgrounds live in a Docker-managed volume.
+      # (A Windows folder bind mount breaks SQLite's locking, so it isn't used by default.)
+      - gallery-data:/data
+    # Optional: import photos from the old Flask app. Uncomment, start the stack, then run
+    #   docker compose exec web python manage.py import_photos /import
+    #   - ../Wedding-Gallery-main/Wedding-Gallery-main/uploads:/import:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+      - FOWNER
+
+volumes:
+  gallery-data:

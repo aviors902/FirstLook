@@ -1,0 +1,49 @@
+# --- Secrets & local configuration -------------------------------------------
+# Real settings (admin password, guest code). Only the template is committed.
+.env
+.env.*
+!.env.example
+docker-compose.override.yml
+
+# --- App data (photos, database, secret key) -----------------------------------
+# These belong to the running site, not the code. Back them up separately.
+data/
+backup/
+media/
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+secret_key
+initial_admin_password
+
+# --- Build output ----------------------------------------------------------------
+staticfiles/
+
+# --- Python ------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.python-version
+pip-log.txt
+
+# --- Tooling caches & test output --------------------------------------------------
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+*.log
+
+# --- Editors & operating systems ---------------------------------------------------
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

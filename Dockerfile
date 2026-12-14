@@ -1,42 +1,37 @@
-FROM python:3.11-slim
+# syntax=docker/dockerfile:1
+FROM python:3.12-slim
 
-# Set a working directory
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    DATA_DIR=/data
+
 WORKDIR /app
 
-# Keep Python output unbuffered (helpful for logs)
-ENV PYTHONUNBUFFERED=1
+# Unprivileged user the app runs as (the entrypoint drops to it after fixing volume ownership).
+RUN groupadd --gid 1000 app && useradd --uid 1000 --gid app --no-create-home --shell /usr/sbin/nologin app
 
-# Install system dependencies needed to build wheels and handle images
-RUN apt-get update \
-	&& apt-get install -y --no-install-recommends \
-	   build-essential \
-	   libffi-dev \
-	   libjpeg-dev \
-	   zlib1g-dev \
-	   libpng-dev \
-	   ca-certificates \
-	&& rm -rf /var/lib/apt/lists/*
+# Dependencies first so code changes don't invalidate this layer.
+# All packages ship prebuilt wheels, so no compiler is needed.
+COPY requirements.txt .
+RUN pip install -r requirements.txt
 
-# Copy only the requirements first for better caching
-COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r /app/requirements.txt
+COPY . .
 
-# Copy application code (files excluded by .dockerignore will not be copied)
-COPY . /app
+# Collect and compress static files at build time (no secrets needed for this step).
+# collectstatic applies FILE_UPLOAD_PERMISSIONS (0640, owned by root), so open them up for the app user.
+RUN DJANGO_SECRET_KEY=build-only DATA_DIR=/tmp/build python manage.py collectstatic --noinput \
+    && rm -rf /tmp/build \
+    && chmod -R a+rX /app/staticfiles \
+    && chmod +x /app/entrypoint.sh \
+    && mkdir -p /data && chown app:app /data
 
-# Create data directories (uploads, data, static/wallpapers)
-RUN mkdir -p /app/uploads /app/data /app/static/wallpapers \
-	&& chmod -R a+rwX /app/data /app/uploads /app/static/wallpapers
-
-# Default environment variables (can be overridden at runtime)
-ENV GROOM_NAME="Alex"
-ENV BRIDE_NAME="Madeleine"
-ENV ADMIN_USERNAME="admin"
-ENV ADMIN_PASSWORD="password"
-ENV DATA_DIR="/app/data"
-
-# Expose port used by Hypercorn
+VOLUME ["/data"]
 EXPOSE 8000
 
-# Start entrypoint (it will chown mounts) then run the server
-CMD ["gunicorn", "-w", "1", "-b", "0.0.0.0:8000", "app:app"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)" || exit 1
+
+ENTRYPOINT ["/app/entrypoint.sh"]
+CMD ["gunicorn", "config.wsgi:application", "-c", "/app/gunicorn.conf.py"]

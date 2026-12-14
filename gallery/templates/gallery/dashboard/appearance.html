@@ -1,0 +1,87 @@
+{% extends "gallery/dashboard/base.html" %}
+{% block title %}Appearance{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Appearance</h1>
+  <div class="actions"><a class="btn" href="{% url 'gallery:home' %}" target="_blank" rel="noopener">Preview gallery ↗</a></div>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="stack">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="save">
+  {% for error in form.non_field_errors %}<p class="msg msg-error">{{ error }}</p>{% endfor %}
+
+  <section class="panel">
+    <h2>Heading</h2>
+    <div class="cols">
+      {% with field=form.heading %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+      {% with field=form.subheading %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Fonts</h2>
+    <div class="cols">
+      {% with field=form.heading_font %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+      {% with field=form.body_font %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Colours</h2>
+    <div class="cols cols-3">
+      {% with field=form.primary_color %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+      {% with field=form.primary_hover_color %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+      {% with field=form.button_text_color %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+      {% with field=form.text_color %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+      {% with field=form.panel_color %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+      {% with field=form.panel_opacity %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Background</h2>
+    {% with field=form.background_mode %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+    {% if site.background_image %}
+      <p class="help">Current uploaded image:</p>
+      <img class="bg-preview" src="{% url 'gallery:asset' 'backgrounds' site.background_image.name|cut:'backgrounds/' %}" alt="Current background">
+    {% endif %}
+    <div class="cols cols-3">
+      {% with field=form.background_upload %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+      {% with field=form.background_color %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+      {% with field=form.overlay_opacity %}{% include "gallery/dashboard/_field.html" %}{% endwith %}
+    </div>
+  </section>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">Save appearance</button>
+  </div>
+</form>
+
+<form method="post" class="form-actions">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="reset">
+  <button type="submit" class="btn" data-confirm="Reset colours, fonts and background to the defaults? Your heading text is kept.">Reset to defaults</button>
+</form>
+
+<section class="panel">
+  <h2>Your own fonts</h2>
+  <p class="help">Upload a font file you have the right to use, then choose it in the font lists above.</p>
+  {% if fonts %}
+  <ul class="font-list">
+    {% for font in fonts %}
+    <li>{{ font.name }}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete_font"><input type="hidden" name="font_id" value="{{ font.pk }}">
+        <button type="submit" class="btn btn-small btn-danger" data-confirm="Remove the font “{{ font.name }}”?">Remove</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data" class="cols cols-3 align-end">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="upload_font">
+    {% for field in font_form %}{% include "gallery/dashboard/_field.html" %}{% endfor %}
+    <div class="field"><button type="submit" class="btn">Add font</button></div>
+  </form>
+</section>
+{% endblock %}

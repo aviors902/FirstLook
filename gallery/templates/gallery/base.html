@@ -1,0 +1,23 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="same-origin">
+  <title>{% block title %}{{ site.heading }}{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'gallery/app.css' %}">
+  <link rel="stylesheet" href="{% url 'gallery:theme' %}?v={{ site.theme_version }}">
+  <script src="{% static 'gallery/app.js' %}" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <div class="page">
+    {% if messages %}
+      <div class="toasts" role="status">
+        {% for message in messages %}<div class="toast toast-{{ message.tags }}">{{ message }}</div>{% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </div>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{% extends "gallery/base.html" %}
+{% block body_class %}centered{% endblock %}
+{% block content %}
+<main class="card join-card">
+  <h1 class="heading">{{ site.heading }}</h1>
+  {% if site.subheading %}<p class="subheading">{{ site.subheading }}</p>{% endif %}
+
+  {% if locked %}
+    <p class="notice notice-error">Too many incorrect attempts. Please wait a few minutes and try again.</p>
+  {% else %}
+    <p class="lead">Scan the QR code you were given, or type the access code below.</p>
+    <form method="post" action="{% url 'gallery:join' %}{% if next %}?next={{ next|urlencode }}{% endif %}" class="stack">
+      {% csrf_token %}
+      <label for="{{ form.code.id_for_label }}" class="label">{{ form.code.label }}</label>
+      {{ form.code }}
+      {% for error in form.code.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+      <button type="submit" class="btn btn-block">Open the gallery</button>
+    </form>
+  {% endif %}
+</main>
+{% endblock %}

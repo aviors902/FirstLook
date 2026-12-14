@@ -1,0 +1,48 @@
+# Keep the build context small and never bake secrets or data into the image.
+
+# Version control & repository files
+.git
+.github
+.gitignore
+.gitattributes
+
+# Secrets and local configuration (passed in at runtime via env_file)
+.env
+.env.*
+docker-compose*.yml
+Dockerfile
+.dockerignore
+
+# App data - lives in the Docker volume, not the image
+data/
+backup/
+media/
+*.sqlite3
+*.sqlite3-*
+secret_key
+initial_admin_password
+
+# Generated at build time inside the image
+staticfiles/
+
+# Python bytecode, virtual environments, caches
+**/__pycache__
+**/*.py[cod]
+.venv/
+venv/
+env/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# Docs, editors, OS files
+*.md
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

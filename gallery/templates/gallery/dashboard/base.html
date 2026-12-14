@@ -1,0 +1,34 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Dashboard{% endblock %} · {{ site.heading }}</title>
+  <link rel="stylesheet" href="{% static 'gallery/dashboard.css' %}">
+  <script src="{% static 'gallery/dashboard.js' %}" defer></script>
+</head>
+<body>
+  {% if user.is_authenticated and user.is_staff %}
+  <header class="topbar">
+    <div class="brand">{{ site.heading }} <span class="muted">· Dashboard</span></div>
+    <nav class="nav" aria-label="Dashboard">
+      <a href="{% url 'dashboard:photos' %}" {% if section == "photos" %}aria-current="page"{% endif %}>Photos</a>
+      <a href="{% url 'dashboard:appearance' %}" {% if section == "appearance" %}aria-current="page"{% endif %}>Appearance</a>
+      <a href="{% url 'dashboard:access' %}" {% if section == "access" %}aria-current="page"{% endif %}>Guest access</a>
+      <a href="{% url 'dashboard:password' %}" {% if section == "password" %}aria-current="page"{% endif %}>Password</a>
+      <a href="{% url 'gallery:home' %}" target="_blank" rel="noopener">View gallery ↗</a>
+      <form method="post" action="{% url 'dashboard:logout' %}">{% csrf_token %}<button type="submit" class="linklike">Sign out</button></form>
+    </nav>
+  </header>
+  {% endif %}
+  <main class="container">
+    {% if messages %}
+      <div class="messages" role="status">
+        {% for message in messages %}<div class="msg msg-{{ message.tags }}">{{ message }}</div>{% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
