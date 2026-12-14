@@ -1,3 +1,4 @@
+import os
 import secrets
 
 from django.conf import settings
@@ -51,7 +52,7 @@ class Command(BaseCommand):
                 site.access_key = key.upper()
             site.save()
 
-        base = (site.public_url or settings.PUBLIC_URL or "http://localhost:8000").rstrip("/")
+        base = (site.public_url or settings.PUBLIC_URL or f"http://localhost:{os.environ.get('PORT', '8000')}").rstrip("/")
         link = base + reverse("gallery:join_with_key", args=[normalize_key(site.access_key)])
         self.stdout.write(
             banner(

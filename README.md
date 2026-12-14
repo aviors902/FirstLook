@@ -132,6 +132,7 @@ Files already imported are skipped, so running the command twice is safe.
 
 | Variable | Default | Notes |
 |---|---|---|
+| `PORT` | `8000` | Port the web server listens on. Include it in `PUBLIC_URL` if it isn't 80/443. |
 | `PUBLIC_URL` | *(none)* | Address used in the QR code. It also sets allowed hosts and trusted origins. |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / random | Used on first start only. |
 | `SITE_HEADING` | `Alexander & Madeleine` | Used on first start only. |
