@@ -49,7 +49,7 @@ class SiteSettings(models.Model):
     # Colours
     primary_color = models.CharField(max_length=7, default="#db2777", validators=[hex_color])
     primary_hover_color = models.CharField(max_length=7, default="#be185d", validators=[hex_color])
-    button_text_color = models.CharField(max_length=7, default="#4a2c3a", validators=[hex_color])
+    button_text_color = models.CharField(max_length=7, default="#ffffff", validators=[hex_color])
     text_color = models.CharField(max_length=7, default="#4a2c3a", validators=[hex_color])
     panel_color = models.CharField(max_length=7, default="#ffffff", validators=[hex_color])
     panel_opacity = models.PositiveSmallIntegerField(default=75, validators=[MaxValueValidator(100)])
