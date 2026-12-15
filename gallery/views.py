@@ -61,14 +61,21 @@ def join(request, key=None):
         candidate = form.cleaned_data["code"]
 
     if candidate is not None:
-        if access.is_locked_out("guest", ip, settings.GUEST_MAX_ATTEMPTS):
+        locked = access.is_locked_out("guest", ip, settings.GUEST_MAX_ATTEMPTS)
+        # A random generated code (~59 bits) can't be guessed even without a limit, so
+        # the right code is always accepted: someone spamming wrong codes from the
+        # venue's shared Wi-Fi can't lock genuine guests out. A weaker custom code
+        # stays fully locked until the lockout expires.
+        if locked and not access.is_strong_generated_key(site.access_key):
             return render(request, "gallery/join.html", {"form": form, "locked": True}, status=429)
         if access.key_matches(candidate, site):
             access.clear_failures("guest", ip)
             access.grant_guest_access(request, site)
             return redirect(_safe_next(request))
+        if locked:
+            return render(request, "gallery/join.html", {"form": form, "locked": True}, status=429)
         access.record_failure("guest", ip)
-        log.info("Failed guest access attempt from %s", ip)
+        log.info("Failed guest access attempt from %s", access.describe_client(request))
         if key is not None:
             # A stale QR code: send them to the clean form URL.
             messages.error(request, "That link is no longer valid. Ask the couple for the new code.")
@@ -251,8 +258,6 @@ def asset(request, folder, filename):
         raise Http404
     response = FileResponse(path.open("rb"))
     response["Cache-Control"] = "public, max-age=31536000, immutable"
-    if folder == "fonts":
-        response["Access-Control-Allow-Origin"] = "*"
     return response
 
 

@@ -55,10 +55,16 @@ If the link reaches the wrong people, choose **Change the access code**. Every g
 - **Guest access:** the QR code, guest link and printable card; the public address; whether guests may upload and download; how long guests stay signed in; and changing the access code.
 - **Password:** change the admin password.
 
-Forgotten the admin password?
+Forgotten the admin password? (Use your own username if it isn't `admin`.)
 
 ```bash
 docker compose exec web python manage.py changepassword admin
+```
+
+Locked out by failed sign-in attempts? Browsers you've signed in with before are never blocked by other people's failures. From a new browser, wait 15 minutes or lift every lockout now:
+
+```bash
+docker compose exec web python manage.py clear_lockouts
 ```
 
 ---
@@ -70,9 +76,12 @@ Put the container behind a reverse proxy that provides HTTPS, such as Caddy, Ngi
 ```env
 PUBLIC_URL=https://photos.example.com
 BEHIND_PROXY=true
+TRUSTED_PROXIES=10.0.0.5        # your proxy's address, as seen by the app
 ```
 
-An `https://` `PUBLIC_URL` turns on secure-only cookies automatically.
+An `https://` `PUBLIC_URL` turns on secure-only cookies and HSTS automatically.
+
+`TRUSTED_PROXIES` matters for security. Sign-in limits are counted per visitor IP address, and the app only believes the forwarded address from the proxies listed here. To find the right value, open the site through the proxy and look at `docker compose logs web`: the address at the start of the request line is the proxy.
 
 A minimal Caddy example:
 
@@ -85,7 +94,17 @@ photos.example.com {
 }
 ```
 
-If you use Nginx, raise `client_max_body_size` to at least `MAX_UPLOAD_MB` plus a little.
+For Nginx (or Nginx Proxy Manager's **Advanced** tab):
+
+```nginx
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-Proto $scheme;
+# Overwrite (don't append to) any X-Forwarded-For the visitor sent:
+proxy_set_header X-Forwarded-For $remote_addr;
+client_max_body_size 40M;
+proxy_read_timeout 300s;
+proxy_send_timeout 300s;
+```
 
 ---
 
@@ -138,6 +157,8 @@ Files already imported are skipped, so running the command twice is safe.
 | `SITE_HEADING` | `Alexander & Madeleine` | Used on first start only. |
 | `GUEST_ACCESS_KEY` | random | Used on first start only. At least 8 characters. |
 | `BEHIND_PROXY` | `false` | Trust `X-Forwarded-Proto`/`-For` from a reverse proxy. |
+| `TRUSTED_PROXIES` | *(any peer)* | Proxy addresses/CIDR ranges allowed to send forwarded headers. Set it when `BEHIND_PROXY=true`. |
+| `HSTS_SECONDS` | `31536000` with https, else `0` | Strict-Transport-Security max-age. `HSTS_INCLUDE_SUBDOMAINS`, `HSTS_PRELOAD` also available. |
 | `ALLOWED_HOSTS` | host of `PUBLIC_URL` | Comma-separated. If neither this nor `PUBLIC_URL` is set, every host is allowed. |
 | `CSRF_TRUSTED_ORIGINS` | origin of `PUBLIC_URL` | Comma-separated, extra origins. |
 | `SQLITE_JOURNAL_MODE` | `DELETE` | `WAL` is faster under load but fails with "disk I/O error" on network shares (NFS/SMB) and Windows folders. |
@@ -146,6 +167,8 @@ Files already imported are skipped, so running the command twice is safe.
 | `MAX_FILES_PER_UPLOAD` | `50` | Per selection. |
 | `DASHBOARD_PATH` | `dashboard` | URL path of the admin dashboard. |
 | `GUEST_MAX_ATTEMPTS` / `ADMIN_MAX_ATTEMPTS` | `30` / `5` | Wrong codes or passwords allowed per IP before a lockout. |
+| `ADMIN_USER_MAX_ATTEMPTS` | `20` | Failed logins for one username from all addresses combined before it's locked. |
+| `ADMIN_DEVICE_DAYS` | `180` | How long a browser that signed in stays exempt from other people's lockouts. |
 | `LOCKOUT_MINUTES` | `15` | How long the lockout lasts. |
 | `GUNICORN_WORKERS` / `GUNICORN_THREADS` | `2` / `4` | Server concurrency. |
 
@@ -153,8 +176,10 @@ Files already imported are skipped, so running the command twice is safe.
 
 ## Security notes
 
-- Guests need the 12-character random access code (about 59 bits of randomness), delivered in the QR code. Wrong guesses are rate-limited per IP address.
-- The admin sign-in is a separate Django account with a hashed password and a lockout after 5 failures.
+- Guests need the 12-character random access code (about 59 bits of randomness), delivered in the QR code. Wrong guesses are rate-limited per IP address. Because a random code can't realistically be guessed, the correct code is always accepted even during a lockout, so someone spamming wrong codes on shared venue Wi-Fi can't lock genuine guests out. A custom code you type in yourself stays fully locked.
+- The admin sign-in is a separate Django account with a hashed password. Failures are limited per IP address (5) and per username across all addresses (20). A browser that has signed in successfully gets a signed "known device" cookie and only counts its own failures, so nobody else can lock the real administrator out.
+- Visitor IP addresses come from the right-most `X-Forwarded-For` entry added by a trusted proxy, never from anything the visitor typed. Forwarded headers from untrusted addresses are discarded before anything else sees them. HSTS is sent over HTTPS.
+- The sign-in page reveals no account names or server details.
 - Every photo is served through a permission check. Photo addresses use random IDs, and hidden photos can't be loaded by guests.
 - Uploads are decoded and re-encoded with Pillow. Anything that isn't a real image is rejected. Location and camera metadata are stripped from the copies guests see.
 - A strict Content-Security-Policy allows only this site's own scripts, styles and fonts, and nothing is loaded from CDNs. Forms are protected against cross-site request forgery. Clickjacking and MIME-sniffing protections are on, and the referrer policy keeps the access code from leaking.

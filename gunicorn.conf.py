@@ -12,6 +12,9 @@ max_requests = 1000
 max_requests_jitter = 100
 accesslog = "-"
 errorlog = "-"
-# Only trust X-Forwarded-* headers from a reverse proxy when BEHIND_PROXY is set.
-forwarded_allow_ips = "*" if os.environ.get("BEHIND_PROXY", "").lower() in {"1", "true", "yes", "on"} else "127.0.0.1"
+# Gunicorn only honours X-Forwarded-Proto from these addresses. Django does its own,
+# stricter filtering (gallery.middleware.ProxyHeadersMiddleware + TRUSTED_PROXIES).
+_behind_proxy = os.environ.get("BEHIND_PROXY", "").lower() in {"1", "true", "yes", "on"}
+_trusted = ",".join(p.strip() for p in os.environ.get("TRUSTED_PROXIES", "").split(",") if p.strip())
+forwarded_allow_ips = (_trusted or "*") if _behind_proxy else "127.0.0.1"
 worker_tmp_dir = "/dev/shm"

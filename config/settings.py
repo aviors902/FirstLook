@@ -84,7 +84,12 @@ CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 if _public and _public.scheme and _public.netloc:
     CSRF_TRUSTED_ORIGINS.append(f"{_public.scheme}://{_public.netloc}")
 
-if env_bool("BEHIND_PROXY", False):
+BEHIND_PROXY = env_bool("BEHIND_PROXY", False)
+# Addresses (or CIDR ranges) of the reverse proxy in front of the app. X-Forwarded-*
+# headers from any other address are discarded (gallery.middleware.ProxyHeadersMiddleware),
+# so nobody who reaches the container directly can fake their IP or HTTPS status.
+TRUSTED_PROXIES = env_list("TRUSTED_PROXIES")
+if BEHIND_PROXY:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     USE_X_FORWARDED_HOST = True
 
@@ -101,6 +106,11 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
+# HSTS: browsers remember to use HTTPS only. Sent only on HTTPS responses (with
+# BEHIND_PROXY, that means the proxy must send X-Forwarded-Proto: https).
+SECURE_HSTS_SECONDS = env_int("HSTS_SECONDS", 31536000 if _https else 0)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("HSTS_INCLUDE_SUBDOMAINS", False)
+SECURE_HSTS_PRELOAD = env_bool("HSTS_PRELOAD", False)
 CSRF_FAILURE_VIEW = "gallery.views.csrf_failure"
 
 # --- Application ---------------------------------------------------------------
@@ -115,6 +125,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "gallery.middleware.ProxyHeadersMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -183,6 +194,8 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 WHITENOISE_MAX_AGE = 60 * 60 * 24 * 30
+# No "Access-Control-Allow-Origin: *" on static files: nothing else needs to load them.
+WHITENOISE_ALLOW_ALL_ORIGINS = False
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -220,6 +233,11 @@ FILE_UPLOAD_PERMISSIONS = 0o640
 GUEST_MAX_ATTEMPTS = env_int("GUEST_MAX_ATTEMPTS", 30)
 ADMIN_MAX_ATTEMPTS = env_int("ADMIN_MAX_ATTEMPTS", 5)
 LOCKOUT_MINUTES = env_int("LOCKOUT_MINUTES", 15)
+# Failed admin logins for one username from all addresses combined before that username
+# is locked (stops distributed guessing). A browser that has signed in successfully before
+# carries a signed "known device" cookie and is never blocked by other people's failures.
+ADMIN_USER_MAX_ATTEMPTS = env_int("ADMIN_USER_MAX_ATTEMPTS", 20)
+ADMIN_DEVICE_DAYS = env_int("ADMIN_DEVICE_DAYS", 180)
 
 # Values used once, the first time the app starts with an empty database.
 INITIAL_ADMIN_USERNAME = env("ADMIN_USERNAME", "admin")

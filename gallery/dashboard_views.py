@@ -40,26 +40,52 @@ class StaffAuthenticationForm(AuthenticationForm):
             raise forms.ValidationError("This account can't manage the gallery.", code="not_staff")
 
 
+def _login_buckets(request, username):
+    """
+    The failure counters that apply to a sign-in attempt, as (scope, id, limit).
+
+    - A browser that has signed in as this user before (known-device cookie) only
+      counts its own failures, so nobody else can lock the real admin out.
+    - Anyone else is limited per IP address, and per username across all addresses
+      so guessing from many addresses at once is also stopped.
+    """
+    device = access.known_device(request, username or None)
+    if device:
+        return [("admin-device", device, settings.ADMIN_MAX_ATTEMPTS)]
+    buckets = [("admin-ip", access.client_ip(request), settings.ADMIN_MAX_ATTEMPTS)]
+    if username:
+        buckets.append(("admin-user", username.lower(), settings.ADMIN_USER_MAX_ATTEMPTS))
+    return buckets
+
+
 @never_cache
 def login_view(request):
     if request.user.is_authenticated and request.user.is_staff:
         return redirect("dashboard:photos")
 
-    ip = access.client_ip(request)
+    username = (request.POST.get("username") or "").strip()[:150] if request.method == "POST" else ""
     form = StaffAuthenticationForm(request, data=request.POST or None)
-    locked = access.is_locked_out("admin", ip, settings.ADMIN_MAX_ATTEMPTS)
+    buckets = _login_buckets(request, username)
+    locked = any(access.is_locked_out(*bucket) for bucket in buckets)
 
     if request.method == "POST" and not locked:
         if form.is_valid():
-            access.clear_failures("admin", ip)
-            login(request, form.get_user())
+            for scope, ident, _ in buckets:
+                access.clear_failures(scope, ident)
+            user = form.get_user()
+            login(request, user)
             target = request.POST.get("next", "")
-            if not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}):
+            if not url_has_allowed_host_and_scheme(
+                target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+            ):
                 target = reverse("dashboard:photos")
-            return redirect(target)
-        access.record_failure("admin", ip)
-        log.warning("Failed dashboard login from %s", ip)
-        locked = access.is_locked_out("admin", ip, settings.ADMIN_MAX_ATTEMPTS)
+            response = redirect(target)
+            access.remember_device(response, user)
+            return response
+        for scope, ident, _ in buckets:
+            access.record_failure(scope, ident)
+        log.warning("Failed dashboard login from %s", access.describe_client(request))
+        locked = any(access.is_locked_out(*bucket) for bucket in buckets)
 
     status = 429 if locked else 200
     return render(
