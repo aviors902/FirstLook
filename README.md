@@ -140,6 +140,7 @@ Files already imported are skipped, so running the command twice is safe.
 | `BEHIND_PROXY` | `false` | Trust `X-Forwarded-Proto`/`-For` from a reverse proxy. |
 | `ALLOWED_HOSTS` | host of `PUBLIC_URL` | Comma-separated. If neither this nor `PUBLIC_URL` is set, every host is allowed. |
 | `CSRF_TRUSTED_ORIGINS` | origin of `PUBLIC_URL` | Comma-separated, extra origins. |
+| `SQLITE_JOURNAL_MODE` | `DELETE` | `WAL` is faster under load but fails with "disk I/O error" on network shares (NFS/SMB) and Windows folders. |
 | `TIME_ZONE` | `UTC` | e.g. `Australia/Sydney`. |
 | `MAX_UPLOAD_MB` | `30` | Per photo. |
 | `MAX_FILES_PER_UPLOAD` | `50` | Per selection. |
@@ -157,7 +158,13 @@ Files already imported are skipped, so running the command twice is safe.
 - Every photo is served through a permission check. Photo addresses use random IDs, and hidden photos can't be loaded by guests.
 - Uploads are decoded and re-encoded with Pillow. Anything that isn't a real image is rejected. Location and camera metadata are stripped from the copies guests see.
 - A strict Content-Security-Policy allows only this site's own scripts, styles and fonts, and nothing is loaded from CDNs. Forms are protected against cross-site request forgery. Clickjacking and MIME-sniffing protections are on, and the referrer policy keeps the access code from leaking.
-- The container runs as an unprivileged user with a read-only root filesystem, with `no-new-privileges` set and all but five capabilities dropped. The five kept are only used at start-up to fix the data folder's ownership.
+- The container runs as an unprivileged user with a read-only root filesystem, with `no-new-privileges` set and all but six capabilities dropped. Five are only used at start-up to fix the data folder's ownership; the sixth (`KILL`) lets the health check restart a stuck web server.
+- `docker compose exec web python manage.py …` automatically runs as the app user, so admin commands can't leave files the web server can't open.
+
+## Staying up
+
+- The health check (`/healthz`) also opens the database. After 3 failures in a row (about 90 seconds) the container restarts itself, and start-up repairs file ownership in `/data`. Change the limit with `HEALTH_FAILURE_LIMIT`, or set it to `0` to turn this off.
+- `docker compose ps` shows `(unhealthy)` while checks are failing, and the reason is in `docker compose logs web`.
 
 ## Development
 

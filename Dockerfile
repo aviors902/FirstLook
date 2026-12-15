@@ -22,7 +22,7 @@ COPY . .
 
 # Collect and compress static files at build time (no secrets needed for this step).
 # collectstatic applies FILE_UPLOAD_PERMISSIONS (0640, owned by root), so open them up for the app user.
-RUN DJANGO_SECRET_KEY=build-only DATA_DIR=/tmp/build python manage.py collectstatic --noinput \
+RUN ALLOW_ROOT=1 DJANGO_SECRET_KEY=build-only DATA_DIR=/tmp/build python manage.py collectstatic --noinput \
     && rm -rf /tmp/build \
     && chmod -R a+rX /app/staticfiles \
     && chmod +x /app/entrypoint.sh \
@@ -32,8 +32,9 @@ VOLUME ["/data"]
 # Default port; change it with PORT in .env.
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${PORT:-8000}/healthz', timeout=4)" || exit 1
+# Restarts the container after 3 failed checks in a row (see healthcheck.py).
+HEALTHCHECK --interval=30s --timeout=8s --start-period=40s --retries=3 \
+    CMD ["python", "/app/healthcheck.py"]
 
 ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["gunicorn", "config.wsgi:application", "-c", "/app/gunicorn.conf.py"]

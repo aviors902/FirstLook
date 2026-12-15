@@ -145,6 +145,14 @@ TEMPLATES = [
     },
 ]
 
+# SQLite journal mode. DELETE works on every filesystem, including network shares
+# (NFS/SMB) and Windows folders shared into Docker. WAL allows reads during writes
+# but needs shared-memory locking, which those filesystems don't support
+# ("disk I/O error"). Use WAL only when /data is on a local Linux disk.
+SQLITE_JOURNAL_MODE = (env("SQLITE_JOURNAL_MODE", "DELETE") or "DELETE").upper()
+if SQLITE_JOURNAL_MODE not in {"DELETE", "WAL", "TRUNCATE", "PERSIST"}:
+    SQLITE_JOURNAL_MODE = "DELETE"
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
@@ -152,7 +160,11 @@ DATABASES = {
         "OPTIONS": {
             "timeout": 20,
             "transaction_mode": "IMMEDIATE",
-            "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+            "init_command": (
+                f"PRAGMA journal_mode={SQLITE_JOURNAL_MODE}; "
+                # NORMAL is only crash-safe with WAL; other modes need FULL.
+                f"PRAGMA synchronous={'NORMAL' if SQLITE_JOURNAL_MODE == 'WAL' else 'FULL'};"
+            ),
         },
     }
 }

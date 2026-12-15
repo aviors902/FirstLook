@@ -6,6 +6,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
+from django.db import connection
 from django.db.models import F
 from django.http import (
     FileResponse,
@@ -256,6 +257,13 @@ def asset(request, folder, filename):
 
 
 def healthz(request):
+    """Used by Docker's health check: also proves the database can be opened."""
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except Exception:
+        log.exception("Health check: database unavailable")
+        return HttpResponse("database unavailable", content_type="text/plain", status=503)
     return HttpResponse("ok", content_type="text/plain")
 
 

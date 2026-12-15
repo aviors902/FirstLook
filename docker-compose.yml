@@ -29,6 +29,8 @@ services:
       - SETGID
       - DAC_OVERRIDE
       - FOWNER
+      # Lets the health check restart the web server when it gets stuck (healthcheck.py).
+      - KILL
 
 volumes:
   gallery-data:
