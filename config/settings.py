@@ -81,8 +81,9 @@ if "*" not in ALLOWED_HOSTS:
     ALLOWED_HOSTS += ["localhost", "127.0.0.1"]
 
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
-if _public and _public.scheme and _public.netloc:
-    CSRF_TRUSTED_ORIGINS.append(f"{_public.scheme}://{_public.netloc}")
+if _public and _public.netloc:
+    # Trust the public host over both schemes: a proxy often serves an http:// PUBLIC_URL over https.
+    CSRF_TRUSTED_ORIGINS += [f"https://{_public.netloc}", f"http://{_public.netloc}"]
 
 BEHIND_PROXY = env_bool("BEHIND_PROXY", False)
 # Addresses (or CIDR ranges) of the reverse proxy in front of the app. X-Forwarded-*
@@ -156,13 +157,12 @@ TEMPLATES = [
     },
 ]
 
-# SQLite journal mode. DELETE works on every filesystem, including network shares
-# (NFS/SMB) and Windows folders shared into Docker. WAL allows reads during writes
-# but needs shared-memory locking, which those filesystems don't support
-# ("disk I/O error"). Use WAL only when /data is on a local Linux disk.
-SQLITE_JOURNAL_MODE = (env("SQLITE_JOURNAL_MODE", "DELETE") or "DELETE").upper()
-if SQLITE_JOURNAL_MODE not in {"DELETE", "WAL", "TRUNCATE", "PERSIST"}:
-    SQLITE_JOURNAL_MODE = "DELETE"
+# SQLite journal mode, applied once at start-up by `manage.py prepare_database`.
+# AUTO (default) uses WAL - pages keep loading while something is saved - after checking
+# the storage supports it, otherwise DELETE (works everywhere, incl. network shares).
+SQLITE_JOURNAL_MODE = (env("SQLITE_JOURNAL_MODE", "AUTO") or "AUTO").upper()
+if SQLITE_JOURNAL_MODE not in {"AUTO", "DELETE", "WAL", "TRUNCATE", "PERSIST"}:
+    SQLITE_JOURNAL_MODE = "AUTO"
 
 DATABASES = {
     "default": {
@@ -171,11 +171,10 @@ DATABASES = {
         "OPTIONS": {
             "timeout": 20,
             "transaction_mode": "IMMEDIATE",
-            "init_command": (
-                f"PRAGMA journal_mode={SQLITE_JOURNAL_MODE}; "
-                # NORMAL is only crash-safe with WAL; other modes need FULL.
-                f"PRAGMA synchronous={'NORMAL' if SQLITE_JOURNAL_MODE == 'WAL' else 'FULL'};"
-            ),
+            # No journal_mode here: changing it needs a lock, so doing it on every
+            # connection made requests queue behind each other. FULL is crash-safe in
+            # every journal mode.
+            "init_command": "PRAGMA synchronous=FULL;",
         },
     }
 }

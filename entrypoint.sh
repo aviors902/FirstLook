@@ -15,6 +15,7 @@ fi
 echo "Starting Wedding Gallery as $(id -un)..." 
 
 mkdir -p "$DATA_DIR/media" "$DATA_DIR/cache"
+python manage.py prepare_database
 python manage.py migrate --noinput
 python manage.py ensure_setup
 python manage.py clearsessions

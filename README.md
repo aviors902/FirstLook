@@ -161,7 +161,7 @@ Files already imported are skipped, so running the command twice is safe.
 | `HSTS_SECONDS` | `31536000` with https, else `0` | Strict-Transport-Security max-age. `HSTS_INCLUDE_SUBDOMAINS`, `HSTS_PRELOAD` also available. |
 | `ALLOWED_HOSTS` | host of `PUBLIC_URL` | Comma-separated. If neither this nor `PUBLIC_URL` is set, every host is allowed. |
 | `CSRF_TRUSTED_ORIGINS` | origin of `PUBLIC_URL` | Comma-separated, extra origins. |
-| `SQLITE_JOURNAL_MODE` | `DELETE` | `WAL` is faster under load but fails with "disk I/O error" on network shares (NFS/SMB) and Windows folders. |
+| `SQLITE_JOURNAL_MODE` | `AUTO` | Uses `WAL` (pages keep loading while something saves) after checking the storage supports it, otherwise `DELETE`. Force either one if needed. |
 | `TIME_ZONE` | `UTC` | e.g. `Australia/Sydney`. |
 | `MAX_UPLOAD_MB` | `30` | Per photo. |
 | `MAX_FILES_PER_UPLOAD` | `50` | Per selection. |

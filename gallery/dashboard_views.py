@@ -191,7 +191,9 @@ def download_all(request):
     tmp = tempfile.TemporaryFile(dir=settings.DATA_DIR)
     used = set()
     with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as zf:
-        for photo in qs.iterator():
+        # Load the list first: keeping a database cursor open while writing a large zip
+        # would hold a read lock for the whole download.
+        for photo in list(qs):
             try:
                 path = photo.original.path
             except ValueError:
